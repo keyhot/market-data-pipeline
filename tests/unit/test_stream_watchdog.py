@@ -30,18 +30,6 @@ def test_obs_down_records_drop_and_relaunches():
     assert state.obs_up is False and state.streaming is False
 
 
-def test_backoff_suppresses_restart_storm():
-    state = WatchdogState(
-        obs_up=False, streaming=False, last_restart_at=1000.0, down_since=990.0
-    )
-    state, actions = tick({"reachable": False}, state, CFG, now=1030.0)
-    assert _actions_of(actions, "relaunch_obs") == []  # within cooldown
-    state, actions = tick(
-        {"reachable": False}, state, CFG, now=1000.0 + CFG.restart_cooldown_seconds
-    )
-    assert ("relaunch_obs",) in actions
-
-
 def _polls_inside_cooldown(cfg=CFG):
     """Every poll offset (seconds after a restart) strictly inside the cooldown."""
     return [
@@ -51,11 +39,11 @@ def _polls_inside_cooldown(cfg=CFG):
 
 
 def test_a_relaunch_stamps_its_own_cooldown_and_the_next_polls_respect_it():
-    # F2 (audit 4): test_backoff_suppresses_restart_storm SEEDS last_restart_at
-    # by hand, so a tick that never stamps it (a relaunch on every 30 s poll,
-    # i.e. an OBS restart storm on air) stayed green. Here the stamp is written
-    # by tick itself and a later tick reads it. The origin is a real-looking
-    # monotonic reading, not 0.
+    # F2 (audit 4): the earlier restart-storm test (folded into this one)
+    # SEEDED last_restart_at by hand, so a tick that never stamps it (a
+    # relaunch on every 30 s poll, i.e. an OBS restart storm on air) stayed
+    # green. Here the stamp is written by tick itself and a later tick reads
+    # it. The origin is a real-looking monotonic reading, not 0.
     t0 = 1_054_798.5
     state = WatchdogState(obs_up=True, streaming=True)
     state, actions = tick({"reachable": False}, state, CFG, now=t0)

@@ -656,7 +656,7 @@ def test_primary_pass_all_16_combinations(p_uc, p_cc, p_dq, ci_lo, expected):
         p_dq=0.10 if p_dq else 0.01,
         coverage=0.8, n=1000,
     )
-    ci_lo_val = 0.01 if ci_lo else -0.01
+    ci_lo_val = 0.01 if ci_lo else -0.01  # a CI straddling zero (lo <= 0) fails
     assert primary_pass(cal, ci_lo_val) is expected
 
 
@@ -669,12 +669,6 @@ def test_primary_pass_boundaries():
     cal_ok = Calibration(p_uc=0.5, p_cc=0.5, p_dq=0.5, coverage=0.8, n=100)
     assert primary_pass(cal_ok, 0.0) is False
     assert primary_pass(cal_ok, 1e-9) is True
-
-
-def test_primary_pass_ci_straddling_zero_fails():
-    cal_ok = Calibration(p_uc=0.5, p_cc=0.5, p_dq=0.5, coverage=0.8, n=100)
-    ci_lo = -0.5  # straddles zero (hi would be positive) -> lo <= 0 -> fail
-    assert primary_pass(cal_ok, ci_lo) is False
 
 
 def test_overall_verdict_table():

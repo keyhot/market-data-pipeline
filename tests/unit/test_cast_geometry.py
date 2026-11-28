@@ -137,11 +137,6 @@ def test_the_seated_heads_width_fits_the_seat_budget():
     )
 
 
-def test_the_scale_is_manifest_data_not_a_page_constant():
-    # The whole point: a repaint re-measures rather than re-codes.
-    assert isinstance(load_manifest().cast["scale"], (int, float))
-
-
 def test_the_manifest_scale_keeps_the_rendered_cell_a_whole_pixel():
     """The jitter guard, moved to where the number now lives.
 
@@ -152,6 +147,9 @@ def test_the_manifest_scale_keeps_the_rendered_cell_a_whole_pixel():
     The scale that actually renders is this one, and it is data now - so a
     repaint that picks 1.35 (a 5.4px rendered cell, which `roundPixels` rounds
     to 5 or 6 by phase: a step that jitters) has to fail somewhere.
+
+    The scale is manifest data, not a page constant (a repaint re-measures
+    rather than re-codes); a non-numeric `cast.scale` fails here.
     """
     manifest = load_manifest()
     rendered_cell = manifest.cell * manifest.cast["scale"]

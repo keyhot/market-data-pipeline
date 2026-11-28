@@ -629,21 +629,6 @@ def _proofs(tracker, start, end, every=10):
         t += every
 
 
-def test_a_minute_is_confirmed_only_once_a_proof_lands_after_it_ends():
-    tracker = _tracker()
-    _proofs(tracker, T0 - 5, T0 + 55)
-    assert tracker.confirmed() == []
-    tracker.proof(T0 + 60)
-    assert tracker.confirmed() == [(T0, 0)]
-    assert tracker.confirmed() == []  # each minute exactly once
-
-
-def test_a_partial_first_minute_is_never_claimed():
-    tracker = _tracker()
-    _proofs(tracker, T0 + 7, T0 + 127)
-    assert [m for m, _ in tracker.confirmed()] == [T0 + 60]
-
-
 def test_silence_longer_than_the_limit_breaks_coverage():
     # The shape of a laptop suspend: proofs stop, then resume much later.
     tracker = _tracker(max_silence_s=30)

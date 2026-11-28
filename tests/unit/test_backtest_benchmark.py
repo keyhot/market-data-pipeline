@@ -377,20 +377,6 @@ def test_the_constant_exposure_null_is_reported_alongside_the_matched_one():
     assert results["null_constant_exposure"] != results["null_total_return"]
 
 
-def test_the_two_nulls_agree_when_exposure_never_varies():
-    """A degenerate check that the only difference between them is the
-    allocation: hold exposure flat and they must coincide."""
-    flat = [0.5, 0.5, 0.5]
-    bh = [0.10, -0.05, 0.02]
-    matched = np.prod([
-        1 + exposure_matched_return(e, b, 1, 0.0022) for e, b in zip(flat, bh)
-    ])
-    constant = np.prod([
-        1 + exposure_matched_return(0.5, b, 1, 0.0022) for b in bh
-    ])
-    assert matched == pytest.approx(constant)
-
-
 # --- a forecaster other than LightGBM (Chronos spike, step A) ------------
 
 

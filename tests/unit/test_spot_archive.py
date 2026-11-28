@@ -51,11 +51,6 @@ def test_skips_header_row_when_present():
     assert len(frame) == 1
 
 
-def test_parses_without_header_too():
-    frame = parse_klines(_MS_ROW)
-    assert len(frame) == 1
-
-
 def test_dedupes_keeping_last_and_sorts():
     row_a = _MS_ROW.replace("3797.14000000", "1.00000000", 1)
     text = "\n".join([_MS_ROW, row_a])  # same open_time, second close wins

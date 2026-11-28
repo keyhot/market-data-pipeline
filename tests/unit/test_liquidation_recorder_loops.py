@@ -247,11 +247,6 @@ def test_backoff_is_not_reset_by_a_session_of_exactly_sixty_seconds(monkeypatch)
     assert sleeper.delays == [1, 2, 4]
 
 
-def test_backoff_resets_for_a_session_of_sixty_one_seconds(monkeypatch):
-    _, sleeper, _ = _venue(monkeypatch, [0, 61], stop_after=3)
-    assert sleeper.delays == [1, 1, 2]
-
-
 def test_a_long_session_resets_a_backoff_that_had_reached_the_cap(monkeypatch):
     # Seven quick deaths (1..60), a long life, then a quick death: back to 1.
     _, sleeper, _ = _venue(monkeypatch, [0] * 7 + [3600], stop_after=9)

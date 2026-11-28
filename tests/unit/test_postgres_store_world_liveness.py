@@ -188,14 +188,10 @@ def _sql_predicate_excludes(event_type: str) -> bool:
     )
 
 
-def test_broadcast_apparatus_event_types_is_a_subset_of_the_registry():
-    # MINOR-5's drift guard, part 1: the exclusion set can never silently
-    # name an event type that doesn't exist.
-    assert BROADCAST_APPARATUS_EVENT_TYPES <= KNOWN_EVENT_TYPES
-
-
 def test_the_sql_predicate_excludes_exactly_the_broadcast_apparatus_registry():
-    # MINOR-5's drift guard, part 2: the SQL and the named registry agree,
+    # MINOR-5's drift guard (its old part 1, "the registry names no unknown
+    # event type", is implied: `excluded` is a subset of KNOWN_EVENT_TYPES):
+    # the SQL and the named registry agree,
     # over every event type the world can currently emit — not just the four
     # this ticket started with. `trader_*` (real dry-run trading activity,
     # not broadcast plumbing) must stay OUT of the excluded set; if it ever

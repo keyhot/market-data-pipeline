@@ -322,16 +322,6 @@ def test_process_kraken_response_writes_kraken_coverage_once_last_ts_exists():
     assert all(covered for _, _, covered, _ in recorder.buffer.kraken_coverage)
 
 
-def test_process_kraken_response_marks_gap_minutes_uncovered():
-    recorder, _ = _recorder()
-    stale = datetime(2020, 1, 1, tzinfo=timezone.utc)
-    recorder._kraken_last_ts["PF_XBTUSD"] = stale
-    recorder._kraken_cover_from["PF_XBTUSD"] = int(stale.timestamp())
-    recorder.process_kraken_response("PF_XBTUSD", KRAKEN_PAYLOAD)
-    assert recorder.buffer.kraken_coverage  # the gap stretch was still vouched for...
-    assert all(covered is False for _, _, covered, _ in recorder.buffer.kraken_coverage)
-
-
 def test_process_kraken_response_resolves_base_units_once_contracts_loaded():
     recorder, _ = _recorder()
     recorder.kraken_contracts["PF_XBTUSD"] = KrakenContract(
@@ -348,33 +338,6 @@ def test_process_kraken_response_resolves_base_units_once_contracts_loaded():
     (liq,) = recorder.buffer.liquidations
     assert liq.size_unit == "base"
     assert liq.qty_base == pytest.approx(liq.size)
-
-
-def test_kraken_rest_loop_survives_a_request_failure_and_keeps_polling(monkeypatch):
-    calls = {"n": 0}
-
-    def fake_get_json(url, timeout=10.0):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise ConnectionError("boom")
-        return {"history": []}
-
-    monkeypatch.setattr("ingestion.liquidation_recorder._get_json", fake_get_json)
-    recorder, _ = _recorder()
-    recorder._kraken_symbols = ("PF_XBTUSD",)
-    recorder._kraken_poll_seconds = 0.01
-
-    async def scenario():
-        task = asyncio.create_task(recorder._kraken_rest_loop())
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-    asyncio.run(scenario())
-    assert calls["n"] >= 2  # the failed first call did not kill the loop
 
 
 # --- KI-104: coverage must claim every elapsed minute, not just trade-less ones

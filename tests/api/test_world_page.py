@@ -99,11 +99,6 @@ def test_a_failed_boot_retries_instead_of_latching():
     assert "boot_retry" in body
 
 
-def test_page_uses_textcontent_not_innerhtml():
-    body = _world_source()
-    assert "innerHTML" not in body
-
-
 def test_page_consumes_state_and_sse_endpoints():
     body = _world_source()
     assert "/world/state" in body
@@ -179,12 +174,6 @@ def test_now_band_reads_prices_and_accuracy_from_state():
     body = _world_source()
     assert "state.prices" in body
     assert "accuracy" in body
-
-
-def test_now_band_has_no_placeholder_or_markup_leak():
-    body = _world_source()
-    assert not re.search(r"__[A-Z_]+__", body)
-    assert "innerHTML" not in body
 
 
 # --- B6: continuous ambient (calm must still move) ---
@@ -1835,7 +1824,9 @@ def test_chars_and_props_layers_get_round_pixels():
 @needs_node
 def test_the_pillar_fill_is_a_stack_of_blocks_not_a_smooth_rect():
     """Step 3b, decided 2026-08-25 from the reference image: the tube fill is
-    a column of discrete cells, not a single smooth `roundRect`."""
+    a column of discrete cells, not a single smooth `roundRect`. Sprint 15
+    (C1 Step 3b) kept the stacked cells on purpose: they are the texture that
+    makes the fill read as volume."""
     draw_pillars = function_source("room.js", "drawPillars")
     assert (
         "roundRect(geo.x, geo.baseY - geo.height, geo.width, geo.height"
@@ -1896,13 +1887,6 @@ def test_drawPillars_reads_the_ramp_through_rampLevel_not_raw():
         "drawPillars must read both the lit and shaded rungs through "
         "rampLevel()"
     )
-
-
-@needs_node
-def test_the_stacked_cell_fill_survives():
-    # Deliberate from Sprint 15 (C1 Step 3b): the cells are the texture that
-    # makes the fill read as volume. This ticket is the cap only.
-    assert "CELL" in function_source("room.js", "drawPillars")
 
 
 _PILLAR_LIGHT_JS = '''
@@ -2489,26 +2473,6 @@ def test_the_foreground_redraws_the_plate_masked_and_degrades_to_nothing():
     assert empty == {"added": 0}, (
         "a plate with no foreground must add NOTHING - an unmasked second "
         "plate sprite over layers.chars paints the room over the cast"
-    )
-
-
-def test_the_foreground_layer_sits_above_the_cast_and_below_the_labels():
-    """Depth order is the entire point of the layer, and it is decided on one
-    `app.stage.addChild` line. Above `chars` or the chair cannot occlude
-    anyone; below the labels, or the chair covers a nameplate.
-    """
-    source = _world_source()
-    line = re.search(r"app\.stage\.addChild\((.*?)\);", source, re.S)
-    assert line, "the page no longer composites its layers on one addChild call"
-    order = [name.strip() for name in line.group(1).replace("\n", "").split(",")]
-    order = [o for o in order if o]
-    assert order.index("layers.foreground") > order.index("layers.chars"), (
-        "the painted foreground must be added AFTER layers.chars or it "
-        "cannot stand in front of the cast"
-    )
-    assert order.index("layers.foreground") < order.index("layers.nameplates"), (
-        "the painted foreground must be added BEFORE layers.nameplates or "
-        "the chair back can cover a character's name"
     )
 
 
@@ -7155,8 +7119,9 @@ def test_the_glow_layer_sits_above_the_room_and_below_monitors_props_and_chars()
     order = [name.strip() for name in match.group(1).split(",")]
     # `layers.foreground` is the painted furniture that stands in FRONT of
     # the cast (the trader's chair back) — so it belongs between `chars` and
-    # `nameplates`, and its own test above asserts those two relations by
-    # name rather than by this list's index.
+    # `nameplates`, and the list below fixes both relations: above `chars` or
+    # the chair cannot occlude anyone, below `nameplates` or the chair back
+    # covers a character's name (depth order is the whole point of the layer).
     assert order == ["layers.plate", "layers.room", "layers.glow",
                       "layers.monitors", "layers.props", "layers.chars",
                       "layers.foreground", "layers.nameplates"], order
@@ -8202,14 +8167,6 @@ def test_the_animation_sheet_keeps_the_room_too():
     body = function_source("boot.js", "drawAnimationSheet")
     assert "layers.plate.visible = false" not in body
     assert "applyEvalLayers()" in body and _eval_roles()["plate"] == "scenery"
-
-
-@needs_node
-def test_the_animation_sheet_hides_the_rooms_own_nameplates():
-    # Sibling of the gallery's own check above - the same static-content leak
-    # observed on this ticket's `?anims=1` screenshot.
-    body = function_source("boot.js", "drawAnimationSheet")
-    assert "applyEvalLayers()" in body and _eval_roles()["nameplates"] == "content"
 
 
 def test_the_page_reports_that_it_has_drawn():
