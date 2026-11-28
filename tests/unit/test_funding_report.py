@@ -47,37 +47,24 @@ def _patch(monkeypatch, low, high, e7_rows=16):
     monkeypatch.setattr(fr, "E7_ROWS", e7_rows)
 
 
-def test_report_void_when_control_at_or_below_threshold(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos = _make_oos([True, True, True, True], control_delta=fr.CONTROL_MIN_DELTA)
-    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == "VOID"
-
-
-def test_report_void_when_rows_not_ok_despite_control_ok(monkeypatch):
-    """control is well above threshold, but the row-share check fails on
-    its own: VOID must trigger from EITHER clause of the `or`. An `or`->
-    `and` mutant would let this slip through to PASS/FAIL."""
-    _patch(monkeypatch, low=0.01, high=0.02, e7_rows=10_000)  # MIN_ROW_SHARE=0.99
-    oos = _make_oos([True, True, True, True], control_delta=0.5)
-    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == "VOID"
-
-
-def test_report_passes_when_control_and_rows_ok_ci_above_zero_three_years(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02, e7_rows=16)
-    oos = _make_oos([True, True, True, False], control_delta=0.5)
-    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == "PASS"
-
-
-def test_report_fails_when_ci_not_above_zero_despite_positive_years(monkeypatch):
-    _patch(monkeypatch, low=0.0, high=0.02, e7_rows=16)
-    oos = _make_oos([True, True, True, True], control_delta=0.5)
-    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == "FAIL"
-
-
-def test_report_fails_when_too_few_positive_years_despite_ci(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02, e7_rows=16)
-    oos = _make_oos([True, True, False, False], control_delta=0.5)
-    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == "FAIL"
+@pytest.mark.parametrize("low,e7_rows,years,control_delta,expected", [
+    pytest.param(0.01, 16, [True, True, True, True], fr.CONTROL_MIN_DELTA, "VOID",
+        id="report_void_when_control_at_or_below_threshold"),
+    # Control OK but row-share fails (MIN_ROW_SHARE=0.99): VOID must trigger from
+    # either `or` clause; catches an `or`->`and` mutant.
+    pytest.param(0.01, 10_000, [True, True, True, True], 0.5, "VOID",
+        id="report_void_when_rows_not_ok_despite_control_ok"),
+    pytest.param(0.01, 16, [True, True, True, False], 0.5, "PASS",
+        id="report_passes_when_control_and_rows_ok_ci_above_zero_three_years"),
+    pytest.param(0.0, 16, [True, True, True, True], 0.5, "FAIL",
+        id="report_fails_when_ci_not_above_zero_despite_positive_years"),
+    pytest.param(0.01, 16, [True, True, False, False], 0.5, "FAIL",
+        id="report_fails_when_too_few_positive_years_despite_ci"),
+])
+def test_report_verdicts(monkeypatch, low, e7_rows, years, control_delta, expected):
+    _patch(monkeypatch, low=low, high=0.02, e7_rows=e7_rows)
+    oos = _make_oos(years, control_delta=control_delta)
+    assert fr.report("BTCUSDT", oos, _MEDIANS, corr=0.1) == expected
 
 
 def test_report_persists_result_json(monkeypatch, tmp_path):

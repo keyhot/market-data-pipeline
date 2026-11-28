@@ -44,19 +44,18 @@ def test_distort_band_preserves_midpoint():
     np.testing.assert_allclose(mid_after, mid_before, atol=1e-12)
 
 
-def test_distort_band_k_less_than_1_narrows():
-    L = np.array([-1.0])
-    U = np.array([1.0])
-    L2, U2 = distort_band(L, U, 0.5)
-    assert (U2 - L2) < (U - L)
-    assert (U2 - L2) == pytest.approx(1.0)  # half the original width
-
-
-def test_distort_band_k_greater_than_1_widens():
-    L = np.array([-1.0])
-    U = np.array([1.0])
-    L2, U2 = distort_band(L, U, 2.0)
-    assert (U2 - L2) == pytest.approx(4.0)
+@pytest.mark.parametrize("k, width, cmp", [
+    # half the original width
+    pytest.param(0.5, 1.0, lambda a, b: a < b,
+        id="distort_band_k_less_than_1_narrows"),
+    pytest.param(2.0, 4.0, lambda a, b: a > b,
+        id="distort_band_k_greater_than_1_widens"),
+])
+def test_distort_band_scales_width(k, width, cmp):
+    L, U = np.array([-1.0]), np.array([1.0])
+    L2, U2 = distort_band(L, U, k)
+    assert cmp(U2 - L2, U - L)
+    assert (U2 - L2) == pytest.approx(width)
 
 
 # --------------------------------------------------------------------------
@@ -119,20 +118,17 @@ def test_calibrate_distortion_factor_raises_outside_bracket():
 # uc_tolerant_pass / uc_tolerant_within -- boundary is a mutation target
 # --------------------------------------------------------------------------
 
-def test_uc_tolerant_within_exact_boundary_passes():
-    """Mutant target: the ±2pp tolerance boundary must be INCLUSIVE (<=),
-    computed in integer hit-counts (not float coverage) so the comparison
-    never depends on float rounding at the boundary itself. n=1000,
-    alpha=0.2 -> center=200, tol=0.02 -> band=20. n1=220 is exactly on the
-    boundary and must pass; n1=221 is one hit past it and must fail."""
-    assert uc_tolerant_within(n1=220, n=1000, alpha=0.2, tol=0.02) is True
-    assert uc_tolerant_within(n1=180, n=1000, alpha=0.2, tol=0.02) is True  # symmetric
-    assert uc_tolerant_within(n1=221, n=1000, alpha=0.2, tol=0.02) is False
-    assert uc_tolerant_within(n1=179, n=1000, alpha=0.2, tol=0.02) is False
-
-
-def test_uc_tolerant_within_center_always_passes():
-    assert uc_tolerant_within(n1=200, n=1000, alpha=0.2, tol=0.02) is True
+@pytest.mark.parametrize("checks", [
+    # Mutant target: ±2pp boundary is INCLUSIVE (<=) in integer hit-counts
+    # (not float coverage, avoiding float rounding). n=1000, alpha=0.2 ->
+    # center=200, tol=0.02 -> band=20: 220/180 (symmetric) pass, 221/179 fail.
+    pytest.param([(220, True), (180, True), (221, False), (179, False)],
+        id="uc_tolerant_within_exact_boundary_passes"),
+    pytest.param([(200, True)], id="uc_tolerant_within_center_always_passes"),
+])
+def test_uc_tolerant_within_bounds(checks):
+    for n1, expected in checks:
+        assert uc_tolerant_within(n1=n1, n=1000, alpha=0.2, tol=0.02) is expected
 
 
 def _hits_with_exact_miss_count(n1: int, n: int, seed: int = 0) -> np.ndarray:

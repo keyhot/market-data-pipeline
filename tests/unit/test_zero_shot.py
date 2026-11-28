@@ -14,10 +14,6 @@ from model.zero_shot import (
 _LEVELS = np.array([0.1, 0.5, 0.9])
 
 
-def test_a_median_at_the_current_close_is_a_coin_flip():
-    assert p_up_from_quantiles(_LEVELS, [99.0, 100.0, 101.0], 100.0) == 0.5
-
-
 def test_p_up_rises_as_the_current_close_falls_through_the_distribution():
     values = [99.0, 100.0, 101.0]
     closes = np.linspace(98.0, 102.0, 41)
@@ -26,28 +22,28 @@ def test_p_up_rises_as_the_current_close_falls_through_the_distribution():
     assert p[0] > p[-1]
 
 
-def test_a_distribution_entirely_above_the_close_clamps_to_the_top_level():
+@pytest.mark.parametrize("levels,checks", [
+    pytest.param(_LEVELS, [([99.0, 100.0, 101.0], 100.0, 0.5)],
+                 id="a_median_at_the_current_close_is_a_coin_flip"),
     # Beyond the outermost quantile there is no information: the answer is
     # the most the forecast can say, never 1.0.
-    assert p_up_from_quantiles(_LEVELS, [101.0, 102.0, 103.0], 100.0) == pytest.approx(
-        0.9
-    )
-    assert p_up_from_quantiles(_LEVELS, [97.0, 98.0, 99.0], 100.0) == pytest.approx(0.1)
-
-
-def test_between_quantiles_the_cdf_is_linear():
+    pytest.param(_LEVELS, [
+        ([101.0, 102.0, 103.0], 100.0, pytest.approx(0.9)),
+        ([97.0, 98.0, 99.0], 100.0, pytest.approx(0.1)),
+    ], id="a_distribution_entirely_above_the_close_clamps_to_the_top_level"),
     # close halfway between q0.5=100 and q0.9=102 -> F = 0.7 -> P(up) = 0.3
-    assert p_up_from_quantiles(_LEVELS, [98.0, 100.0, 102.0], 101.0) == pytest.approx(
-        0.3
-    )
-
-
-def test_a_tie_with_a_flat_run_of_quantiles_counts_as_down():
+    pytest.param(_LEVELS, [([98.0, 100.0, 102.0], 101.0, pytest.approx(0.3))],
+                 id="between_quantiles_the_cdf_is_linear"),
     # The label is strict (close[t+h] > close[t]): a forecast mass sitting
     # exactly on the current close is not "up". Right-continuous CDF.
-    levels = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
-    values = [99.0, 100.0, 100.0, 100.0, 101.0]
-    assert p_up_from_quantiles(levels, values, 100.0) == pytest.approx(1 - 0.7)
+    pytest.param(
+        np.array([0.1, 0.3, 0.5, 0.7, 0.9]),
+        [([99.0, 100.0, 100.0, 100.0, 101.0], 100.0, pytest.approx(1 - 0.7))],
+        id="a_tie_with_a_flat_run_of_quantiles_counts_as_down"),
+])
+def test_p_up_from_quantiles_cases(levels, checks):
+    for values, close, expected in checks:
+        assert p_up_from_quantiles(levels, values, close) == expected
 
 
 def test_unsorted_quantile_values_are_rejected():

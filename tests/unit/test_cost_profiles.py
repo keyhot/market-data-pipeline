@@ -59,17 +59,14 @@ def test_an_unknown_profile_is_an_error_not_a_default():
 # --- the fill rule ------------------------------------------------------
 
 
-def test_a_buy_limit_fills_when_price_trades_through_it():
-    assert limit_buy_fills(limit=100.0, next_low=99.9)
-
-
-def test_a_touch_is_not_a_fill():
-    """The mutant that fills on `<=` books every order resting at the low."""
-    assert not limit_buy_fills(limit=100.0, next_low=100.0)
-
-
-def test_a_limit_price_never_reached_does_not_fill():
-    assert not limit_buy_fills(limit=100.0, next_low=100.5)
+@pytest.mark.parametrize("next_low, fills", [
+    pytest.param(99.9, True, id="a_buy_limit_fills_when_price_trades_through_it"),
+    # The mutant that fills on `<=` books every order resting at the low.
+    pytest.param(100.0, False, id="a_touch_is_not_a_fill"),
+    pytest.param(100.5, False, id="a_limit_price_never_reached_does_not_fill"),
+])
+def test_limit_buy_fills_boundary(next_low, fills):
+    assert bool(limit_buy_fills(limit=100.0, next_low=next_low)) is fills
 
 
 def test_unfilled_entries_are_skipped_not_assumed():

@@ -19,14 +19,13 @@ import backfill_history as bh  # noqa: E402
 
 
 class TestIntervalToMs:
-    def test_minutes(self):
-        assert bh.interval_to_ms("15m") == 15 * 60 * 1000
-
-    def test_hours(self):
-        assert bh.interval_to_ms("1h") == 60 * 60 * 1000
-
-    def test_days(self):
-        assert bh.interval_to_ms("1d") == 24 * 60 * 60 * 1000
+    @pytest.mark.parametrize("interval, expected", [
+        pytest.param("15m", 15 * 60 * 1000, id="minutes"),
+        pytest.param("1h", 60 * 60 * 1000, id="hours"),
+        pytest.param("1d", 24 * 60 * 60 * 1000, id="days"),
+    ])
+    def test_known_intervals(self, interval, expected):
+        assert bh.interval_to_ms(interval) == expected
 
     def test_unknown_interval_is_refused(self):
         # Silently guessing a bar size would mislabel every row it wrote.

@@ -75,19 +75,6 @@ def test_stage_a0_runs_clean_first_skips_contaminated_when_clean_powered(
     assert vtr.FALLBACK_MONTHS not in calls  # contaminated A0 never ran
 
 
-def test_stage_a_refuses_without_a0(tmp_path):
-    with pytest.raises(RuntimeError, match="stage A0 result missing"):
-        vtr.run_stage_a(Path("/nonexistent"), results_dir=tmp_path)
-
-
-def test_stage_a_refuses_when_a0_void_underpowered(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(
-        json.dumps({"verdict": "VOID_UNDERPOWERED"})
-    )
-    with pytest.raises(RuntimeError, match="stage A0 verdict"):
-        vtr.run_stage_a(Path("/nonexistent"), results_dir=tmp_path)
-
-
 def _fake_a0_result(branch: str, size_gate_ok: bool = True) -> dict:
     return {
         "verdict": branch,
@@ -101,11 +88,17 @@ def _fake_a0_result(branch: str, size_gate_ok: bool = True) -> dict:
     }
 
 
-def test_stage_a_refuses_when_a0_size_gate_failed_on_chosen_branch(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(
-        json.dumps(_fake_a0_result("contaminated", size_gate_ok=False))
-    )
-    with pytest.raises(RuntimeError, match="size gate"):
+@pytest.mark.parametrize("a0_payloads,match", [
+    pytest.param([], "stage A0 result missing", id="stage_a_refuses_without_a0"),
+    pytest.param([{"verdict": "VOID_UNDERPOWERED"}], "stage A0 verdict",
+        id="stage_a_refuses_when_a0_void_underpowered"),
+    pytest.param([_fake_a0_result("contaminated", size_gate_ok=False)], "size gate",
+        id="stage_a_refuses_when_a0_size_gate_failed_on_chosen_branch"),
+])
+def test_stage_a_refuses_invalid_a0(tmp_path, a0_payloads, match):
+    for payload in a0_payloads:
+        (tmp_path / "e15c_stage_a0.json").write_text(json.dumps(payload))
+    with pytest.raises(RuntimeError, match=match):
         vtr.run_stage_a(Path("/nonexistent"), results_dir=tmp_path)
 
 
@@ -391,43 +384,23 @@ def _fake_a(verdict: str, branch: str = "contaminated") -> dict:
     return {"verdict": verdict, "extra": {"branch": branch}}
 
 
-def test_stage_b_refuses_without_a0(tmp_path):
-    (tmp_path / "e15c_stage_a.json").write_text(json.dumps(_fake_a("VALID")))
-    with pytest.raises(RuntimeError, match="stage A0 result missing"):
-        vtr.run_stage_b(Path("/nonexistent"), results_dir=tmp_path)
-
-
-def test_stage_b_refuses_without_valid_a(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(json.dumps(_fake_a0_b("contaminated")))
-    (tmp_path / "e15c_stage_a.json").write_text(json.dumps(_fake_a("VOID")))
-    with pytest.raises(RuntimeError, match="not VALID"):
-        vtr.run_stage_b(Path("/nonexistent"), results_dir=tmp_path)
-
-
-def test_stage_b_refuses_when_a0_void_underpowered(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(
-        json.dumps({"verdict": "VOID_UNDERPOWERED"})
-    )
-    (tmp_path / "e15c_stage_a.json").write_text(json.dumps(_fake_a("VALID")))
-    with pytest.raises(RuntimeError, match="stage A0 verdict"):
-        vtr.run_stage_b(Path("/nonexistent"), results_dir=tmp_path)
-
-
-def test_stage_b_refuses_when_a0_size_gate_failed(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(
-        json.dumps(_fake_a0_b("contaminated", size_gate_ok=False))
-    )
-    (tmp_path / "e15c_stage_a.json").write_text(json.dumps(_fake_a("VALID")))
-    with pytest.raises(RuntimeError, match="size gate"):
-        vtr.run_stage_b(Path("/nonexistent"), results_dir=tmp_path)
-
-
-def test_stage_b_refuses_when_a_branch_mismatches_a0_branch(tmp_path):
-    (tmp_path / "e15c_stage_a0.json").write_text(json.dumps(_fake_a0_b("contaminated")))
-    (tmp_path / "e15c_stage_a.json").write_text(
-        json.dumps(_fake_a("VALID", branch="clean"))
-    )
-    with pytest.raises(RuntimeError, match="does not match"):
+@pytest.mark.parametrize("a0_payloads,a_payload,match", [
+    pytest.param([], _fake_a("VALID"), "stage A0 result missing",
+        id="stage_b_refuses_without_a0"),
+    pytest.param([_fake_a0_b("contaminated")], _fake_a("VOID"), "not VALID",
+        id="stage_b_refuses_without_valid_a"),
+    pytest.param([{"verdict": "VOID_UNDERPOWERED"}], _fake_a("VALID"),
+        "stage A0 verdict", id="stage_b_refuses_when_a0_void_underpowered"),
+    pytest.param([_fake_a0_b("contaminated", size_gate_ok=False)], _fake_a("VALID"),
+        "size gate", id="stage_b_refuses_when_a0_size_gate_failed"),
+    pytest.param([_fake_a0_b("contaminated")], _fake_a("VALID", branch="clean"),
+        "does not match", id="stage_b_refuses_when_a_branch_mismatches_a0_branch"),
+])
+def test_stage_b_refuses_invalid_inputs(tmp_path, a0_payloads, a_payload, match):
+    for payload in a0_payloads:
+        (tmp_path / "e15c_stage_a0.json").write_text(json.dumps(payload))
+    (tmp_path / "e15c_stage_a.json").write_text(json.dumps(a_payload))
+    with pytest.raises(RuntimeError, match=match):
         vtr.run_stage_b(Path("/nonexistent"), results_dir=tmp_path)
 
 
@@ -582,14 +555,13 @@ def test_stage_b_bootstrap_shares_one_seed_block_reps_across_symbols(
 # stage_c_symbols -- pure gate stub (mutant 8: C runs without a B pass)
 # --------------------------------------------------------------------------
 
-def test_stage_c_symbols_refuses_on_fail():
+@pytest.mark.parametrize("verdict", [
+    pytest.param("FAIL", id="stage_c_symbols_refuses_on_fail"),
+    pytest.param("VOID", id="stage_c_symbols_refuses_on_void"),
+])
+def test_stage_c_symbols_refuses_non_passing(verdict):
     with pytest.raises(RuntimeError, match="refusing"):
-        vtr.stage_c_symbols({"verdict": "FAIL", "statistic": {"per_symbol": {}}})
-
-
-def test_stage_c_symbols_refuses_on_void():
-    with pytest.raises(RuntimeError, match="refusing"):
-        vtr.stage_c_symbols({"verdict": "VOID", "statistic": {"per_symbol": {}}})
+        vtr.stage_c_symbols({"verdict": verdict, "statistic": {"per_symbol": {}}})
 
 
 def test_stage_c_symbols_pass_returns_both():

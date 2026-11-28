@@ -51,45 +51,30 @@ def _patch(monkeypatch, low, high):
     monkeypatch.setattr(ar, "delta_auc_ci", lambda oos, arm="metrics": (low, low, high))
 
 
-def test_report_void_when_control_at_or_below_threshold(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos, info = _make_oos(gross_positive=True, control_value=ar.CONTROL_MIN_DELTA,
-                          row_share=1.0)
+@pytest.mark.parametrize("low, gross_pos, ctrl, row_share, expected", [
+    pytest.param(0.01, True, ar.CONTROL_MIN_DELTA, 1.0, {"verdict": "VOID"},
+        id="report_void_when_control_at_or_below_threshold"),
+    # control is well above threshold, but row_share alone fails: `valid` is
+    # `control ok AND row_share ok`. An `and`->`or` mutant would let
+    # control-ok alone produce a non-VOID verdict.
+    pytest.param(0.01, True, 1.0, 0.5, {"verdict": "VOID"},
+        id="report_void_when_row_share_below_threshold_despite_control_ok"),
+    pytest.param(0.01, True, 1.0, 1.0,
+        {"verdict": "PASS", "gross": pytest.approx(10.0)},
+        id="report_passes_when_valid_ci_above_zero_and_gross_above_floor"),
+    pytest.param(0.0, True, 1.0, 1.0, {"verdict": "FAIL"},
+        id="report_fails_when_ci_not_above_zero_despite_gross_ok"),
+    pytest.param(0.01, False, 1.0, 1.0,
+        {"gross": pytest.approx(-5.0), "verdict": "FAIL"},
+        id="report_fails_when_gross_below_floor_despite_ci_above_zero"),
+])
+def test_report_verdict(monkeypatch, low, gross_pos, ctrl, row_share, expected):
+    _patch(monkeypatch, low=low, high=0.02)
+    oos, info = _make_oos(gross_positive=gross_pos, control_value=ctrl,
+                          row_share=row_share)
     out = ar.report("BTCUSDT", "metrics", oos, info)
-    assert out["verdict"] == "VOID"
-
-
-def test_report_void_when_row_share_below_threshold_despite_control_ok(monkeypatch):
-    """control is well above threshold, but row_share alone fails: `valid`
-    is `control ok AND row_share ok`. An `and`->`or` mutant would let
-    control-ok alone produce a non-VOID verdict."""
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos, info = _make_oos(gross_positive=True, control_value=1.0, row_share=0.5)
-    out = ar.report("BTCUSDT", "metrics", oos, info)
-    assert out["verdict"] == "VOID"
-
-
-def test_report_passes_when_valid_ci_above_zero_and_gross_above_floor(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos, info = _make_oos(gross_positive=True, control_value=1.0, row_share=1.0)
-    out = ar.report("BTCUSDT", "metrics", oos, info)
-    assert out["verdict"] == "PASS"
-    assert out["gross"] == pytest.approx(10.0)
-
-
-def test_report_fails_when_ci_not_above_zero_despite_gross_ok(monkeypatch):
-    _patch(monkeypatch, low=0.0, high=0.02)
-    oos, info = _make_oos(gross_positive=True, control_value=1.0, row_share=1.0)
-    out = ar.report("BTCUSDT", "metrics", oos, info)
-    assert out["verdict"] == "FAIL"
-
-
-def test_report_fails_when_gross_below_floor_despite_ci_above_zero(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos, info = _make_oos(gross_positive=False, control_value=1.0, row_share=1.0)
-    out = ar.report("BTCUSDT", "metrics", oos, info)
-    assert out["gross"] == pytest.approx(-5.0)
-    assert out["verdict"] == "FAIL"
+    for key, value in expected.items():
+        assert out[key] == value
 
 
 def test_report_control_only_path_persists_control_only_verdict(monkeypatch, tmp_path):

@@ -52,24 +52,22 @@ def test_reads_the_verified_binance_field_map():
     assert row.taker_buy == 37.29845
 
 
-def test_taker_buy_above_volume_means_the_field_map_is_wrong():
+@pytest.mark.parametrize("overrides,match", [
+    pytest.param({9: _LIVE_ROW[5], 5: _LIVE_ROW[9]}, "taker",
+                 id="taker_buy_above_volume_means_the_field_map_is_wrong"),
+    # taker-buy quote in the quote-volume slot
+    pytest.param(
+        {7: _LIVE_ROW[10]}, "quote",
+        id="a_volume_weighted_price_outside_the_bar_means_the_field_map_is_wrong",
+    ),
+    pytest.param({8: "37.29845000"}, "trades",
+                 id="a_fractional_trade_count_means_the_field_map_is_wrong"),
+])
+def test_bad_field_map_rejected(overrides, match):
     bad = list(_LIVE_ROW)
-    bad[9], bad[5] = bad[5], bad[9]
-    with pytest.raises(ValueError, match="taker"):
-        flow_frame([bad])
-
-
-def test_a_volume_weighted_price_outside_the_bar_means_the_field_map_is_wrong():
-    bad = list(_LIVE_ROW)
-    bad[7] = bad[10]  # taker-buy quote in the quote-volume slot
-    with pytest.raises(ValueError, match="quote"):
-        flow_frame([bad])
-
-
-def test_a_fractional_trade_count_means_the_field_map_is_wrong():
-    bad = list(_LIVE_ROW)
-    bad[8] = "37.29845000"
-    with pytest.raises(ValueError, match="trades"):
+    for idx, val in overrides.items():
+        bad[idx] = val
+    with pytest.raises(ValueError, match=match):
         flow_frame([bad])
 
 

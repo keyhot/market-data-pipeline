@@ -33,54 +33,26 @@ from model.benchmark import (
 # --- time in market -----------------------------------------------------
 
 
-def test_a_position_occupies_its_signal_bars_and_its_horizon():
-    """Entered at bar 2, signal off after 4, exits horizon=3 bars later at 7:
-    bars 2..7 inclusive are six held bars out of twenty."""
-    assert time_in_market([(2, 4)], horizon_bars=3, n_bars=20) == pytest.approx(0.3)
-
-
-def test_holding_nothing_is_zero_exposure():
-    assert time_in_market([], horizon_bars=15, n_bars=100) == 0.0
-
-
-def test_a_bar_held_by_two_positions_is_counted_once():
-    """Exposure is the fraction of wall-clock the strategy was in the market,
-    not a sum of holding periods — otherwise it can exceed 100%."""
-    assert time_in_market(
-        [(0, 4), (2, 6)], horizon_bars=0, n_bars=10
-    ) == pytest.approx(0.7)
-
-
-def test_a_position_running_past_the_last_bar_cannot_exceed_full_exposure():
-    assert time_in_market([(5, 9)], horizon_bars=50, n_bars=10) == pytest.approx(0.5)
-
-
-def test_being_in_the_market_throughout_is_full_exposure():
-    assert time_in_market([(0, 9)], horizon_bars=0, n_bars=10) == 1.0
+@pytest.mark.parametrize("positions, horizon, n_bars, expected", [
+    # Entered bar 2, signal off after 4, exits horizon=3 bars later at 7:
+    # bars 2..7 inclusive are 6 held bars out of 20.
+    pytest.param([(2, 4)], 3, 20, pytest.approx(0.3),
+        id="a_position_occupies_its_signal_bars_and_its_horizon"),
+    pytest.param([], 15, 100, 0.0, id="holding_nothing_is_zero_exposure"),
+    # Exposure is fraction of wall-clock in the market, not a sum of holding
+    # periods — otherwise it can exceed 100%.
+    pytest.param([(0, 4), (2, 6)], 0, 10, pytest.approx(0.7),
+        id="a_bar_held_by_two_positions_is_counted_once"),
+    pytest.param([(5, 9)], 50, 10, pytest.approx(0.5),
+        id="a_position_running_past_the_last_bar_cannot_exceed_full_exposure"),
+    pytest.param([(0, 9)], 0, 10, 1.0,
+        id="being_in_the_market_throughout_is_full_exposure"),
+])
+def test_time_in_market_exposure(positions, horizon, n_bars, expected):
+    assert time_in_market(positions, horizon_bars=horizon, n_bars=n_bars) == expected
 
 
 # --- the no-skill null --------------------------------------------------
-
-
-def test_the_null_reproduces_the_published_btc_headline():
-    """The plan's central measurement, as one assertion. BTCUSDT h=15:
-    82.0% exposure of a +18.4% benchmark, 519 round trips at 22 bps, and a
-    strategy that returned -63.3%. A null with no skill in it lands on the
-    same number — which is why the harness needs to report it."""
-    null = exposure_matched_return(
-        exposure=0.820, benchmark_return=0.184, positions=519, cost=0.0022
-    )
-    assert null == pytest.approx(-0.633, abs=0.001)
-
-
-def test_a_strategy_that_never_traded_has_a_null_of_zero():
-    assert exposure_matched_return(0.0, 0.5, positions=0, cost=0.0022) == 0.0
-
-
-def test_full_exposure_with_no_turnover_is_exactly_buy_and_hold():
-    assert exposure_matched_return(1.0, 0.184, positions=0, cost=0.0022) == (
-        pytest.approx(0.184)
-    )
 
 
 def test_each_extra_round_trip_costs_the_null_more():
@@ -89,12 +61,25 @@ def test_each_extra_round_trip_costs_the_null_more():
     assert churny < cheap
 
 
-def test_the_toll_compounds_rather_than_adding_up():
-    """519 round trips at 22 bps is -68.1%, not -114%: fees are charged on
-    the capital that survived the previous one."""
-    drag = exposure_matched_return(0.0, 0.0, positions=519, cost=0.0022)
-    assert drag == pytest.approx(-0.681, abs=0.001)
-    assert drag > -1.0
+@pytest.mark.parametrize("exposure, bench, positions, expected", [
+    # Plan's central measurement: BTCUSDT h=15, 82.0% exposure of +18.4%
+    # benchmark, 519 round trips at 22 bps -> -63.3%; no-skill null lands on
+    # the same number, which is why the harness must report it.
+    pytest.param(0.820, 0.184, 519, pytest.approx(-0.633, abs=0.001),
+        id="the_null_reproduces_the_published_btc_headline"),
+    pytest.param(0.0, 0.5, 0, 0.0,
+        id="a_strategy_that_never_traded_has_a_null_of_zero"),
+    pytest.param(1.0, 0.184, 0, pytest.approx(0.184),
+        id="full_exposure_with_no_turnover_is_exactly_buy_and_hold"),
+    # 519 round trips at 22 bps is -68.1%, not -114%: fees are charged on
+    # the capital that survived the previous one.
+    pytest.param(0.0, 0.0, 519, pytest.approx(-0.681, abs=0.001),
+        id="the_toll_compounds_rather_than_adding_up"),
+])
+def test_exposure_matched_return(exposure, bench, positions, expected):
+    ret = exposure_matched_return(exposure, bench, positions=positions, cost=0.0022)
+    assert ret == expected
+    assert ret > -1.0
 
 
 # --- re-entry cooldown --------------------------------------------------
@@ -337,14 +322,13 @@ def test_dispersion_reports_the_sample_spread_and_the_error_of_the_mean():
     assert stderr == pytest.approx(std / 2)
 
 
-def test_one_position_has_no_dispersion_to_report():
-    """A single sample has no spread. None rather than 0.0, which would read
-    as "measured, and it was zero"."""
-    assert return_dispersion([0.005]) == (None, None)
-
-
-def test_no_positions_has_no_dispersion_to_report():
-    assert return_dispersion([]) == (None, None)
+@pytest.mark.parametrize("returns", [
+    # Single sample has no spread: None, not 0.0 ("measured, and it was zero").
+    pytest.param([0.005], id="one_position_has_no_dispersion_to_report"),
+    pytest.param([], id="no_positions_has_no_dispersion_to_report"),
+])
+def test_return_dispersion_none_when_fewer_than_two(returns):
+    assert return_dispersion(returns) == (None, None)
 
 
 def test_the_error_of_the_mean_shrinks_as_positions_accumulate():

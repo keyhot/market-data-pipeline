@@ -279,18 +279,15 @@ def test_dq_test_raises_on_rank_deficiency():
 # HAC
 # --------------------------------------------------------------------------
 
-def test_hac_lag0_matches_hand_fixture():
+@pytest.mark.parametrize("lag,expected_se", [
+    pytest.param(0, np.sqrt(1.25 / 4), id="hac_lag0_matches_hand_fixture"),
+    pytest.param(1, 0.625, id="hac_lag1_matches_hand_fixture"),
+])
+def test_hac_matches_hand_fixture(lag, expected_se):
     d = np.array([1.0, 2.0, 3.0, 4.0])
-    mean, lo, hi = hac_mean_ci(d, lag=0)
+    mean, _, hi = hac_mean_ci(d, lag=lag)
     se = (hi - mean) / 1.959964
-    assert se == pytest.approx(np.sqrt(1.25 / 4), abs=1e-9)
-
-
-def test_hac_lag1_matches_hand_fixture():
-    d = np.array([1.0, 2.0, 3.0, 4.0])
-    mean, lo, hi = hac_mean_ci(d, lag=1)
-    se = (hi - mean) / 1.959964
-    assert se == pytest.approx(0.625, abs=1e-9)
+    assert se == pytest.approx(expected_se, abs=1e-9)
 
 
 def test_hac_ar1_se_exceeds_lag0_se():

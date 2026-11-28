@@ -133,17 +133,15 @@ def test_event_rows_intraday_funding_last_slot_of_day_30_kept_day_31_dropped():
     assert out["open_time"].max() == listing + pd.Timedelta(days=30, hours=16)
 
 
-def test_mutant_without_filter_raises():
+@pytest.mark.parametrize("offset_days, days", [
+    pytest.param(0, 45, id="mutant_without_filter_raises"),
+    pytest.param(-2, 5, id="assert_rejects_rows_before_day0_too"),
+])
+def test_assert_no_row_beyond_rejects_out_of_window(offset_days, days):
     listing = pd.Timestamp("2024-03-10")
+    bars = _bars(listing + pd.Timedelta(days=offset_days), days)
     with pytest.raises(ls.LookaheadRowError):
-        ls.assert_no_row_beyond(_bars(listing), listing)
-
-
-def test_assert_rejects_rows_before_day0_too():
-    listing = pd.Timestamp("2024-03-10")
-    early = _bars(listing - pd.Timedelta(days=2), 5)
-    with pytest.raises(ls.LookaheadRowError):
-        ls.assert_no_row_beyond(early, listing)
+        ls.assert_no_row_beyond(bars, listing)
 
 
 def test_event_rows_rejects_unknown_kind():
