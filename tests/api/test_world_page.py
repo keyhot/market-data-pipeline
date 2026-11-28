@@ -1833,7 +1833,10 @@ def test_the_pillar_fill_is_a_stack_of_blocks_not_a_smooth_rect():
         not in draw_pillars
     ), "the tube fill is still one smooth rounded rect"
     assert re.search(r"for\s*\(let b = 0", draw_pillars), "the fill is not a block loop"
-    assert "CELL" in draw_pillars and "snap(" in draw_pillars
+    # Code only: a `// ... whole CELLs` comment must not satisfy the pin, or a
+    # change of the `CELL` token to a bare number would stay green.
+    code = _without_comments(draw_pillars)
+    assert re.search(r"\bCELL\b", code) and "snap(" in code
 
 
 @needs_node
