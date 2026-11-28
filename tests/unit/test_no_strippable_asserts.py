@@ -332,7 +332,8 @@ CASES = {
 
 @pytest.fixture(scope="module")
 def children_under_O():
-    """All 16 children start at once (each is an independent interpreter)."""
+    """Every case's child runs concurrently, at most min(8, cpus) at a time (each
+    case still has its own interpreter; a single selected case still runs them all)."""
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
         futs = {c: ex.submit(run_under_O, *CASES[c][:3]) for c in CASES}
