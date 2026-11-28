@@ -156,7 +156,11 @@ SCENARIOS = {
 }
 
 
-def _setup(monkeypatch, scenario, fit):
+def _setup(monkeypatch, scenario, fit, rounds=None):
+    if rounds is not None:
+        # fewer trees: the seed effect (feature_fraction) shows at once
+        for mod in (car, ar, fr, ofr):
+            monkeypatch.setattr(mod, "_NUM_ROUNDS", rounds)
     spy = _Spy(fit)
     call, arm, fits = SCENARIOS[scenario](monkeypatch, spy, _data())
     return spy, call, arm, fits
@@ -280,7 +284,7 @@ def test_params_is_not_mutated_and_does_not_leak_into_the_next_call(
 
 @pytest.mark.parametrize("scenario", EVERY_SCENARIO)
 def test_same_seed_reproduces_and_two_seeds_differ_in_every_arm(monkeypatch, scenario):
-    _, call, _, _ = _setup(monkeypatch, scenario, fit=True)
+    _, call, _, _ = _setup(monkeypatch, scenario, fit=True, rounds=40)
     one, again, other = call(seed=1), call(seed=1), call(seed=2)
     pd.testing.assert_frame_equal(one, again, check_exact=True)
     for col in _summary(one):
@@ -291,7 +295,7 @@ def test_same_seed_reproduces_and_two_seeds_differ_in_every_arm(monkeypatch, sce
 def test_default_is_the_seeded_path_at_the_original_seed_42(monkeypatch, scenario):
     """`_PARAMS["seed"]` is 42, so `seed=42` must reproduce the default frame
     exactly, and any other seed must not."""
-    _, call, _, _ = _setup(monkeypatch, scenario, fit=True)
+    _, call, _, _ = _setup(monkeypatch, scenario, fit=True, rounds=40)
     default = call()
     pd.testing.assert_frame_equal(call(seed=42), default, check_exact=True)
     other = call(seed=43)
@@ -307,7 +311,7 @@ def test_delta_auc_over_seeds_runs_on_real_collect_calls(monkeypatch, scenario):
     `collect` docstrings state: cross_asset "cross", archive "metrics" /
     "depth", funding "funding", order_flow "flow"."""
     monkeypatch.setattr(car, "BOOTSTRAP", 50)
-    _, call, arm, _ = _setup(monkeypatch, scenario, fit=True)
+    _, call, arm, _ = _setup(monkeypatch, scenario, fit=True, rounds=40)
     calls = []
 
     def fit_oos(seed):
