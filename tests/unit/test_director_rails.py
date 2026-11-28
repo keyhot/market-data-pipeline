@@ -5,6 +5,8 @@ proposed action — a runaway tick can't flap OBS or spam TTS."""
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from director.policy import (
     DirectorAction,
     DirectorConfig,
@@ -32,25 +34,20 @@ def _ds(**kw):
     return DirectorState(**base)
 
 
-def test_switch_budget_caps_within_the_minute():
+@pytest.mark.parametrize("checks", [
+    # 2 in last 60s, cap 2
+    pytest.param(
+        [((10, 20), False), ((10,), True)],
+        id="switch_budget_caps_within_the_minute",
+    ),
+    # both older than 60s
+    pytest.param([((90, 120), True)], id="old_switches_fall_out_of_the_window"),
+])
+def test_switch_budget_window(checks):
     cfg = DirectorConfig(max_switches_per_minute=2)
-    over = _ds(
-        recent_switch_times=[BASE - timedelta(seconds=10), BASE - timedelta(seconds=20)]
-    )
-    assert within_switch_budget(over, BASE, cfg) is False  # 2 in last 60s, cap 2
-    under = _ds(recent_switch_times=[BASE - timedelta(seconds=10)])
-    assert within_switch_budget(under, BASE, cfg) is True
-
-
-def test_old_switches_fall_out_of_the_window():
-    cfg = DirectorConfig(max_switches_per_minute=2)
-    ds = _ds(
-        recent_switch_times=[
-            BASE - timedelta(seconds=90),
-            BASE - timedelta(seconds=120),
-        ]
-    )
-    assert within_switch_budget(ds, BASE, cfg) is True  # both older than 60s
+    for ages, expected in checks:
+        ds = _ds(recent_switch_times=[BASE - timedelta(seconds=s) for s in ages])
+        assert within_switch_budget(ds, BASE, cfg) is expected
 
 
 def test_line_budget_caps_within_the_minute():
@@ -59,40 +56,28 @@ def test_line_budget_caps_within_the_minute():
     assert within_line_budget(ds, BASE, cfg) is False
 
 
-def test_apply_suppresses_switch_over_budget():
-    cfg = DirectorConfig(max_switches_per_minute=1)
-    ds = _ds(recent_switch_times=[BASE - timedelta(seconds=10)])
-    m = DirectorMetrics()
-    _apply(
-        DirectorAction(scene="world-focus"),
-        ds,
-        BASE,
-        _FakeObs(),
-        lambda *a: True,
-        lambda e: None,
-        cfg,
-        m,
-    )
-    assert ds.current_scene == "chart-focus"  # held — over budget
-    assert m.switches_suppressed == 1 and m.scene_switches == 0
-
-
-def test_apply_switches_when_within_budget():
-    cfg = DirectorConfig()
-    ds = _ds()
+@pytest.mark.parametrize("cfg_kw,ages,scene,obs_scene,suppressed,switches", [
+    # held — over budget
+    pytest.param(
+        {"max_switches_per_minute": 1}, [10], "chart-focus", None, 1, 0,
+        id="apply_suppresses_switch_over_budget",
+    ),
+    pytest.param(
+        {}, None, "world-focus", "world-focus", 0, 1,
+        id="apply_switches_when_within_budget",
+    ),
+])
+def test_apply_switch_budget(cfg_kw, ages, scene, obs_scene, suppressed, switches):
+    cfg = DirectorConfig(**cfg_kw)
+    times = [BASE - timedelta(seconds=s) for s in ages] if ages is not None else None
+    ds = _ds(recent_switch_times=times) if times is not None else _ds()
     obs, m = _FakeObs(), DirectorMetrics()
     _apply(
         DirectorAction(scene="world-focus"),
-        ds,
-        BASE,
-        obs,
-        lambda *a: True,
-        lambda e: None,
-        cfg,
-        m,
+        ds, BASE, obs, lambda *a: True, lambda e: None, cfg, m,
     )
-    assert ds.current_scene == "world-focus" and obs.scene == "world-focus"
-    assert m.scene_switches == 1
+    assert ds.current_scene == scene and obs.scene == obs_scene
+    assert m.switches_suppressed == suppressed and m.scene_switches == switches
 
 
 def test_apply_caps_lines_and_counts_suppressed():

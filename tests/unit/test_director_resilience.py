@@ -58,19 +58,31 @@ def test_a_failing_tick_keeps_the_traceback(quiet_loop, caplog):
     assert any(r.exc_info for r in caplog.records), "no traceback attached"
 
 
-def test_one_hiccup_is_still_swallowed(quiet_loop):
-    """"A director hiccup must never take the stream down" stays true — the
-    rule was right, it just had no upper bound."""
+@pytest.mark.parametrize("should_fail,error,ticks,msg", [
+    # "A director hiccup must never take the stream down" stays true — the rule was
+    # right, it just had no upper bound.
+    pytest.param(
+        lambda n: n == 1, "transient", 4, "one failure must not stop the loop",
+        id="one_hiccup_is_still_swallowed",
+    ),
+    # Failing every other tick is a flaky dependency, not a dead one: the counter
+    # must reset on success or the director restarts forever over a lossy link.
+    pytest.param(
+        lambda n: n % 2, "flap", service.MAX_CONSECUTIVE_FAILURES * 6, "",
+        id="intermittent_failures_never_accumulate_to_an_exit",
+    ),
+])
+def test_transient_failures_swallowed(quiet_loop, should_fail, error, ticks, msg):
     calls = []
 
-    def flaky():
+    def fetch():
         calls.append(1)
-        if len(calls) == 1:
-            raise RuntimeError("transient")
+        if should_fail(len(calls)):
+            raise RuntimeError(error)
         return {"recent": []}
 
-    assert _run(flaky, max_ticks=4) == 0
-    assert len(calls) == 4, "one failure must not stop the loop"
+    assert _run(fetch, max_ticks=ticks) == 0
+    assert len(calls) == ticks, msg
 
 
 def test_sustained_failure_exits_so_systemd_rebuilds_everything(quiet_loop, caplog):
@@ -89,23 +101,6 @@ def test_sustained_failure_exits_so_systemd_rebuilds_everything(quiet_loop, capl
     assert code == 2
     assert len(calls) == service.MAX_CONSECUTIVE_FAILURES
     assert any("consecutive" in r.getMessage().lower() for r in caplog.records)
-
-
-def test_intermittent_failures_never_accumulate_to_an_exit(quiet_loop):
-    """Failing every other tick for a long time is a flaky dependency, not a
-    dead one. The counter has to reset on success or the director would
-    restart itself forever over a lossy connection."""
-    calls = []
-
-    def flapping():
-        calls.append(1)
-        if len(calls) % 2:
-            raise RuntimeError("flap")
-        return {"recent": []}
-
-    ticks = service.MAX_CONSECUTIVE_FAILURES * 6
-    assert _run(flapping, max_ticks=ticks) == 0
-    assert len(calls) == ticks
 
 
 def test_the_director_says_it_is_alive_where_someone_will_see_it(quiet_loop, caplog):

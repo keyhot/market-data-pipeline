@@ -14,26 +14,22 @@ def _png(pixels_fn, size=(64, 64)) -> bytes:
     return buf.getvalue()
 
 
-def test_a_uniformly_dark_frame_is_blank():
+@pytest.mark.parametrize("even_rgb, odd_rgb, blank", [
     # The exact failure mode observed on 2026-09-01: the page's background
     # colour and nothing else, because the shot fired before Pixi drew.
-    assert frame_is_blank(_png(lambda i: (19, 23, 34))) is True
-
-
-def test_a_frame_with_drawn_content_is_not_blank():
+    pytest.param((19, 23, 34), (19, 23, 34), True,
+        id="a_uniformly_dark_frame_is_blank"),
     # Bands of light and dark: any real frame of this room has both.
-    assert (
-        frame_is_blank(
-            _png(lambda i: (240, 200, 90) if (i // 64) % 2 else (19, 23, 34))
-        )
-        is False
-    )
-
-
-def test_a_bright_but_flat_frame_is_still_blank():
+    pytest.param((19, 23, 34), (240, 200, 90), False,
+        id="a_frame_with_drawn_content_is_not_blank"),
     # A solid white error page has a high mean and no structure. Mean alone
     # would pass it, which is why stddev is also a floor.
-    assert frame_is_blank(_png(lambda i: (255, 255, 255))) is True
+    pytest.param((255, 255, 255), (255, 255, 255), True,
+        id="a_bright_but_flat_frame_is_still_blank"),
+])
+def test_frame_blank_detection(even_rgb, odd_rgb, blank):
+    png = _png(lambda i: odd_rgb if (i // 64) % 2 else even_rgb)
+    assert frame_is_blank(png) is blank
 
 
 @pytest.mark.parametrize(

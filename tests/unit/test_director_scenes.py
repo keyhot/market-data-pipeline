@@ -4,6 +4,8 @@ register's safety-critical pieces — both pinned here, the dwell mutation-check
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from director.policy import DirectorConfig, DirectorState
 from director.scenes import choose_scene
 
@@ -25,66 +27,46 @@ def _state(recent):
     return {"recent": recent, "symbols": {}, "stream": {"state": "live"}}
 
 
-def test_high_tier_market_event_selects_chart_focus():
-    ds = DirectorState(
-        current_scene="world-focus", last_switch=BASE - timedelta(minutes=5)
-    )
-    scene = choose_scene(_state([_ev("big_move", 3)]), ds, BASE, DirectorConfig())
-    assert scene == "chart-focus"
-
-
-def test_model_or_trader_event_selects_world_focus():
-    ds = DirectorState(
-        current_scene="chart-focus", last_switch=BASE - timedelta(minutes=5)
-    )
-    scene = choose_scene(
-        _state([_ev("signal_resolved", 3)]), ds, BASE, DirectorConfig()
-    )
-    assert scene == "world-focus"
-
-
-def test_minimum_dwell_blocks_a_switch_before_the_dwell_elapses():
-    # A dramatic event arrives 10s after the last switch; dwell is 60s.
-    ds = DirectorState(current_scene="world-focus", last_switch=BASE)
-    scene = choose_scene(
-        _state([_ev("big_move", 3)]), ds, BASE + timedelta(seconds=10), DirectorConfig()
-    )
-    assert scene == "world-focus"  # held: dwell not elapsed
-
-
-def test_switch_allowed_after_dwell_elapses():
-    ds = DirectorState(current_scene="world-focus", last_switch=BASE)
-    scene = choose_scene(
-        _state([_ev("big_move", 3)]), ds, BASE + timedelta(seconds=60), DirectorConfig()
-    )
-    assert scene == "chart-focus"
-
-
-def test_low_tier_event_does_not_interrupt():
-    ds = DirectorState(
-        current_scene="chart-focus", last_switch=BASE - timedelta(minutes=5)
-    )
+@pytest.mark.parametrize("current,last_offset_s,events,checks", [
+    pytest.param(
+        "world-focus", -300, [("big_move", 3)], [(0, "chart-focus")],
+        id="high_tier_market_event_selects_chart_focus",
+    ),
+    pytest.param(
+        "chart-focus", -300, [("signal_resolved", 3)], [(0, "world-focus")],
+        id="model_or_trader_event_selects_world_focus",
+    ),
+    # A dramatic event arrives 10s after the last switch; dwell is 60s (held).
+    pytest.param(
+        "world-focus", 0, [("big_move", 3)], [(10, "world-focus")],
+        id="minimum_dwell_blocks_a_switch_before_the_dwell_elapses",
+    ),
+    pytest.param(
+        "world-focus", 0, [("big_move", 3)], [(60, "chart-focus")],
+        id="switch_allowed_after_dwell_elapses",
+    ),
     # tier 1 is below the switch threshold — a calm ripple, not a swell.
-    scene = choose_scene(_state([_ev("big_move", 1)]), ds, BASE, DirectorConfig())
-    assert scene == "chart-focus"
-
-
-def test_quiet_world_holds_briefly_then_decays_to_home():
-    # Recently switched away from home + quiet -> hold (don't snap back instantly).
-    ds = DirectorState(current_scene="event-focus", last_switch=BASE)
-    assert (
-        choose_scene(_state([]), ds, BASE + timedelta(seconds=30), DirectorConfig())
-        == "event-focus"
-    )
-    # Lingered away from home + still quiet -> decay back to the calm home scene.
-    assert (
-        choose_scene(_state([]), ds, BASE + timedelta(seconds=180), DirectorConfig())
-        == "chart-focus"
-    )
-
-
-def test_quiet_world_on_home_scene_stays_home():
+    pytest.param(
+        "chart-focus", -300, [("big_move", 1)], [(0, "chart-focus")],
+        id="low_tier_event_does_not_interrupt",
+    ),
+    # Quiet world: recently switched away holds (don't snap back instantly); lingered
+    # away decays back to the calm home scene.
+    pytest.param(
+        "event-focus", 0, [], [(30, "event-focus"), (180, "chart-focus")],
+        id="quiet_world_holds_briefly_then_decays_to_home",
+    ),
+    pytest.param(
+        "chart-focus", -300, [], [(0, "chart-focus")],
+        id="quiet_world_on_home_scene_stays_home",
+    ),
+])
+def test_choose_scene_policy(current, last_offset_s, events, checks):
     ds = DirectorState(
-        current_scene="chart-focus", last_switch=BASE - timedelta(minutes=5)
+        current_scene=current,
+        last_switch=BASE + timedelta(seconds=last_offset_s),
     )
-    assert choose_scene(_state([]), ds, BASE, DirectorConfig()) == "chart-focus"
+    for now_offset_s, expected in checks:
+        state = _state([_ev(kind, tier) for kind, tier in events])
+        now = BASE + timedelta(seconds=now_offset_s)
+        assert choose_scene(state, ds, now, DirectorConfig()) == expected

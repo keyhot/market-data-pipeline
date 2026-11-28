@@ -202,41 +202,32 @@ def test_no_broadcast_means_no_write():
     assert client.updates == []
 
 
-def test_the_record_is_not_rewritten_before_the_interval():
+@pytest.mark.parametrize("bump_wins, second_id, delta, expected_ids, desc_needle", [
     # videos.update costs 50 quota units against the 10k/day the manager's
     # transitions also need. A title rewritten every tick would starve them.
+    pytest.param(True, "b1", timedelta(hours=5, minutes=59), ["b1"], None,
+        id="the_record_is_not_rewritten_before_the_interval"),
+    pytest.param(True, "b1", timedelta(hours=6), ["b1", "b1"], "6,358 right",
+        id="the_record_is_rewritten_after_the_interval"),
+    pytest.param(False, "b1", timedelta(hours=7), ["b1"], None,
+        id="an_unchanged_snippet_is_not_rewritten"),
+    pytest.param(False, "b2", timedelta(minutes=1), ["b1", "b2"], None,
+        id="a_new_broadcast_id_is_titled_immediately"),
+])
+def test_metadata_refresher_cadence(
+    bump_wins, second_id, delta, expected_ids, desc_needle
+):
     client = FakeClient()
-    records = iter([RECORD, {**RECORD, "wins": RECORD["wins"] + 1}])
-    r = service.MetadataRefresher(client, lambda: next(records), 21600)
+    if bump_wins:
+        records = iter([RECORD, {**RECORD, "wins": RECORD["wins"] + 1}])
+        r = service.MetadataRefresher(client, lambda: next(records), 21600)
+    else:
+        r = _refresher(client)
     r.maybe_refresh("b1", BASE)
-    r.maybe_refresh("b1", BASE + timedelta(hours=5, minutes=59))
-    assert len(client.updates) == 1
-
-
-def test_the_record_is_rewritten_after_the_interval():
-    client = FakeClient()
-    records = iter([RECORD, {**RECORD, "wins": RECORD["wins"] + 1}])
-    r = service.MetadataRefresher(client, lambda: next(records), 21600)
-    r.maybe_refresh("b1", BASE)
-    r.maybe_refresh("b1", BASE + timedelta(hours=6))
-    assert len(client.updates) == 2
-    assert "6,358 right" in client.updates[-1][1]["description"]
-
-
-def test_an_unchanged_snippet_is_not_rewritten():
-    client = FakeClient()
-    r = _refresher(client)
-    r.maybe_refresh("b1", BASE)
-    r.maybe_refresh("b1", BASE + timedelta(hours=7))
-    assert len(client.updates) == 1
-
-
-def test_a_new_broadcast_id_is_titled_immediately():
-    client = FakeClient()
-    r = _refresher(client)
-    r.maybe_refresh("b1", BASE)
-    r.maybe_refresh("b2", BASE + timedelta(minutes=1))
-    assert [u[0] for u in client.updates] == ["b1", "b2"]
+    r.maybe_refresh(second_id, BASE + delta)
+    assert [u[0] for u in client.updates] == expected_ids
+    if desc_needle is not None:
+        assert desc_needle in client.updates[-1][1]["description"]
 
 
 def test_a_failure_never_raises_and_is_retried_next_tick():

@@ -69,73 +69,56 @@ WINDOW = (
 )
 
 
-def test_no_events_means_unknown_full_uptime():
-    result = compute_uptime([], *WINDOW)
-    assert result["uptime_pct"] == 100.0 and result["outages"] == []
-
-
-def test_single_outage_and_recovery():
-    events = [
+@pytest.mark.parametrize("events, uptime, downtime, reasons, dur0", [
+    pytest.param([], 100.0, None, [], None, id="no_events_means_unknown_full_uptime"),
+    pytest.param([
         _ev(0, "stream_started"),
         _ev(30, "stream_dropped", {"reason": "obs_unreachable"}),
         _ev(36, "stream_started", {"recovery_seconds": 360}),
-    ]
-    result = compute_uptime(events, *WINDOW)
-    assert result["downtime_seconds"] == 360.0
-    assert result["uptime_pct"] == 90.0
-    assert len(result["outages"]) == 1
-    assert result["outages"][0]["reason"] == "obs_unreachable"
-
-
-def test_unrecovered_outage_runs_to_window_end():
-    events = [_ev(0, "stream_started"), _ev(50, "stream_dropped")]
-    result = compute_uptime(events, *WINDOW)
-    assert result["downtime_seconds"] == 600.0
-    assert result["uptime_pct"] == pytest.approx(83.33, abs=0.01)
-
-
-def test_stream_stopped_counts_as_downtime_until_restart():
+    ], 90.0, 360.0, ["obs_unreachable"], None, id="single_outage_and_recovery"),
+    pytest.param(
+        [_ev(0, "stream_started"), _ev(50, "stream_dropped")],
+        pytest.approx(83.33, abs=0.01), 600.0, None, None,
+        id="unrecovered_outage_runs_to_window_end"),
     # KI-008: the watchdog now records an unexpected live->inactive transition as
     # stream_stopped. That span is downtime just like a drop — otherwise the
     # soak report would overstate uptime (state.py already counts it; this keeps
     # the two reports honest together).
-    events = [
+    pytest.param([
         _ev(0, "stream_started"),
         _ev(10, "stream_stopped", {"reason": "output_inactive"}),
         _ev(25, "stream_started", {"recovery_seconds": 900}),
-    ]
-    result = compute_uptime(events, *WINDOW)
-    assert result["downtime_seconds"] == 900.0
-    assert result["uptime_pct"] == 75.0
-    assert [o["reason"] for o in result["outages"]] == ["output_inactive"]
-
-
-def test_dropped_frames_reason_is_not_downtime():
+    ], 75.0, 900.0, ["output_inactive"], None,
+        id="stream_stopped_counts_as_downtime_until_restart"),
     # dropped_frames means degraded, not down — the stream stayed live
-    events = [
+    pytest.param([
         _ev(0, "stream_started"),
         _ev(30, "stream_dropped", {"reason": "dropped_frames"}),
-    ]
-    result = compute_uptime(events, *WINDOW)
-    assert result["uptime_pct"] == 100.0
-    assert result["outages"][0]["duration_seconds"] == 0
-
-
-def test_degraded_event_does_not_hide_a_real_outage_that_follows():
-    """A dropped_frames degradation must not block tracking of a real outage
-    that fires before the next stream_started — otherwise the real downtime is
-    silently deleted and uptime is overstated (a sacred number)."""
-    events = [
+    ], 100.0, None, None, 0, id="dropped_frames_reason_is_not_downtime"),
+    # A dropped_frames degradation must not block tracking of a real outage
+    # that fires before the next stream_started — otherwise the real downtime
+    # is silently deleted and uptime is overstated (a sacred number).
+    pytest.param([
         _ev(0, "stream_started"),
         _ev(20, "stream_dropped", {"reason": "dropped_frames"}),  # degraded, live
         _ev(30, "stream_dropped", {"reason": "obs_unreachable"}),  # real outage
         _ev(42, "stream_started", {"recovery_seconds": 720}),
-    ]
+    ], 80.0, 720.0, {"dropped_frames", "obs_unreachable"}, None,  # real 30->42, not 0
+        id="degraded_event_does_not_hide_a_real_outage_that_follows"),
+])
+def test_compute_uptime_scenarios(events, uptime, downtime, reasons, dur0):
     result = compute_uptime(events, *WINDOW)
-    assert result["downtime_seconds"] == 720.0  # the real 30->42 outage, not 0
-    assert result["uptime_pct"] == 80.0
-    reasons = {o["reason"] for o in result["outages"]}
-    assert reasons == {"dropped_frames", "obs_unreachable"}
+    assert result["uptime_pct"] == uptime
+    if downtime is not None:
+        assert result["downtime_seconds"] == downtime
+    if isinstance(reasons, set):
+        assert {o["reason"] for o in result["outages"]} == reasons
+    elif reasons == []:
+        assert result["outages"] == []
+    elif reasons is not None:
+        assert [o["reason"] for o in result["outages"]] == reasons
+    if dur0 is not None:
+        assert result["outages"][0]["duration_seconds"] == dur0
 
 
 def _ev_at(when: datetime, event_type, payload=None):
@@ -334,32 +317,27 @@ def test_the_outage_headline_counts_downtime_not_degraded_notices():
 # invisible. The guard is in seconds, not percentage points: 38s over 24h is
 # 0.04pp and would clear any pp threshold worth setting.
 
-def test_public_uptime_is_called_out_when_it_ignores_a_dark_gap():
-    report = {"uptime_pct": 99.96, "downtime_seconds": 38.0}
-    broadcast = {"uptime_pct": 100.0, "measured": True}
+@pytest.mark.parametrize("rep_pct, down_s, bc_pct, measured, needles", [
+    pytest.param(99.96, 38.0, 100.0, True, ("38s", "100.0%"),
+        id="public_uptime_is_called_out_when_it_ignores_a_dark_gap"),
+    pytest.param(100.0, 0.0, 100.0, True, (),
+        id="no_dark_gap_callout_when_nothing_went_down"),
+    # The 2026-07-27 failure: ~4h of pushing into no public broadcast.
+    pytest.param(100.0, 0.0, 83.0, True, ("17.00 percentage points",),
+        id="the_encoder_up_but_unwatchable_gap_is_still_called_out"),
+    pytest.param(99.96, 38.0, 0.0, False, (),
+        id="unmeasured_broadcast_makes_no_claim_in_either_direction"),
+])
+def test_gap_callouts_rules(rep_pct, down_s, bc_pct, measured, needles):
+    report = {"uptime_pct": rep_pct, "downtime_seconds": down_s}
+    broadcast = {"uptime_pct": bc_pct, "measured": measured}
     notes = gap_callouts(report, broadcast)
-    assert len(notes) == 1
-    assert "38s" in notes[0] and "100.0%" in notes[0]
-
-
-def test_no_dark_gap_callout_when_nothing_went_down():
-    report = {"uptime_pct": 100.0, "downtime_seconds": 0.0}
-    broadcast = {"uptime_pct": 100.0, "measured": True}
-    assert gap_callouts(report, broadcast) == []
-
-
-def test_the_encoder_up_but_unwatchable_gap_is_still_called_out():
-    """The 2026-07-27 failure: ~4h of pushing into no public broadcast."""
-    report = {"uptime_pct": 100.0, "downtime_seconds": 0.0}
-    broadcast = {"uptime_pct": 83.0, "measured": True}
-    notes = gap_callouts(report, broadcast)
-    assert len(notes) == 1 and "17.00 percentage points" in notes[0]
-
-
-def test_unmeasured_broadcast_makes_no_claim_in_either_direction():
-    report = {"uptime_pct": 99.96, "downtime_seconds": 38.0}
-    broadcast = {"uptime_pct": 0.0, "measured": False}
-    assert gap_callouts(report, broadcast) == []
+    if not needles:
+        assert notes == []
+    else:
+        assert len(notes) == 1
+        for text in needles:
+            assert text in notes[0]
 
 
 # --- Re-running a report over a window that has already closed -------------

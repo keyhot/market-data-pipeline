@@ -14,6 +14,7 @@ from alerts.rules import (
     check_world,
     decide,
 )
+from broadcast.service import REFUSED_TRANSITION_ALERT_AT
 
 NOW = datetime(2026, 9, 26, 12, 0, tzinfo=timezone.utc)
 
@@ -32,33 +33,28 @@ def _backup(stamp="2026-09-26T01-10-01Z", ok=True, error=None):
     }
 
 
-def test_a_verified_backup_from_last_night_is_healthy():
-    assert check_backup(_backup(), NOW).failing is False
-
-
-def test_a_failed_backup_is_failing_and_says_why():
-    check = check_backup(
-        _backup(ok=False, error="service postgres is not running"), NOW
-    )
-    assert check.failing is True
-    assert "postgres is not running" in check.summary
-
-
-def test_no_status_file_is_failing():
+@pytest.mark.parametrize("status, base, checks, needle", [
+    pytest.param(_backup(), NOW, [(0, False)], None,
+        id="a_verified_backup_from_last_night_is_healthy"),
+    pytest.param(_backup(ok=False, error="service postgres is not running"), NOW,
+        [(0, True)], "postgres is not running",
+        id="a_failed_backup_is_failing_and_says_why"),
     # A backup that never ran leaves no status at all — the 2026-08-18 night.
-    assert check_backup(None, NOW).failing is True
-
-
-def test_an_ok_backup_that_is_too_old_is_failing():
+    pytest.param(None, NOW, [(0, True)], None, id="no_status_file_is_failing"),
     # Nightly at 01:10Z: 26h is a missed night, not a late one.
-    taken = datetime(2026, 9, 25, 1, 10, 1, tzinfo=timezone.utc)
-    status = _backup(stamp="2026-09-25T01-10-01Z")
-    assert check_backup(status, taken + timedelta(hours=26)).failing is False
-    assert check_backup(status, taken + timedelta(hours=28)).failing is True
-
-
-def test_an_unparseable_stamp_is_failing_not_a_crash():
-    assert check_backup(_backup(stamp="garbage"), NOW).failing is True
+    pytest.param(_backup(stamp="2026-09-25T01-10-01Z"),
+        datetime(2026, 9, 25, 1, 10, 1, tzinfo=timezone.utc),
+        [(26, False), (28, True)], None,
+        id="an_ok_backup_that_is_too_old_is_failing"),
+    pytest.param(_backup(stamp="garbage"), NOW, [(0, True)], None,
+        id="an_unparseable_stamp_is_failing_not_a_crash"),
+])
+def test_backup_check_rules(status, base, checks, needle):
+    for hours, failing in checks:
+        check = check_backup(status, base + timedelta(hours=hours))
+        assert check.failing is failing
+        if needle is not None:
+            assert needle in check.summary
 
 
 # --- world (KI-057) ---------------------------------------------------------
@@ -70,27 +66,25 @@ def _health(world, reason=None):
     }
 
 
-def test_a_fresh_world_is_healthy():
-    world = {"signal_age_s": 120.0, "event_age_s": 60.0, "stale": False}
-    assert check_world(_health(world)).failing is False
-
-
-def test_a_stale_world_is_failing_with_its_ages():
-    world = {"signal_age_s": 3 * 86400.0, "event_age_s": 7200.0, "stale": True}
-    check = check_world(_health(world))
-    assert check.failing is True
-    assert "72.0h" in check.summary
-
-
-def test_a_world_nobody_could_read_is_failing_and_names_the_reason():
+@pytest.mark.parametrize("health, kw, failing, needle", [
+    pytest.param(
+        _health({"signal_age_s": 120.0, "event_age_s": 60.0, "stale": False}),
+        {}, False, None, id="a_fresh_world_is_healthy"),
+    pytest.param(
+        _health({"signal_age_s": 3 * 86400.0, "event_age_s": 7200.0, "stale": True}),
+        {}, True, "72.0h", id="a_stale_world_is_failing_with_its_ages"),
     # "we could not look" is not "we looked and it was fine" (KI-057's pair).
-    check = check_world(_health(None, "not_connected"))
-    assert check.failing is True
-    assert "not_connected" in check.summary
-
-
-def test_an_unreachable_api_is_failing():
-    assert check_world(None, error="Connection refused").failing is True
+    pytest.param(
+        _health(None, "not_connected"), {}, True, "not_connected",
+        id="a_world_nobody_could_read_is_failing_and_names_the_reason"),
+    pytest.param(None, {"error": "Connection refused"}, True, None,
+        id="an_unreachable_api_is_failing"),
+])
+def test_world_check_rules(health, kw, failing, needle):
+    check = check_world(health, **kw)
+    assert check.failing is failing
+    if needle is not None:
+        assert needle in check.summary
 
 
 # --- broadcast (KI-086) -----------------------------------------------------
@@ -105,29 +99,24 @@ def _bstatus(updated=NOW, refused=0, tick_failures=0):
     }
 
 
-def test_a_quiet_live_broadcast_is_healthy():
-    assert check_broadcast(_bstatus(), NOW).failing is False
-
-
-def test_a_refusal_streak_at_the_log_threshold_is_failing():
-    from broadcast.service import REFUSED_TRANSITION_ALERT_AT
-
-    n = REFUSED_TRANSITION_ALERT_AT
-    assert check_broadcast(_bstatus(refused=n), NOW).failing is True
+@pytest.mark.parametrize("cases", [
+    pytest.param([(_bstatus(), False)], id="a_quiet_live_broadcast_is_healthy"),
     # The benign settle (51 on 08-18 and 09-15) must not email anyone.
-    assert check_broadcast(_bstatus(refused=n - 1), NOW).failing is False
-
-
-def test_a_manager_that_stopped_ticking_is_failing():
+    pytest.param([
+        (_bstatus(refused=REFUSED_TRANSITION_ALERT_AT), True),
+        (_bstatus(refused=REFUSED_TRANSITION_ALERT_AT - 1), False),
+    ], id="a_refusal_streak_at_the_log_threshold_is_failing"),
     # Crashed, fail-closed on a missing OAuth secret, or hung.
-    old = _bstatus(updated=NOW - timedelta(minutes=11))
-    assert check_broadcast(old, NOW).failing is True
-    assert check_broadcast(None, NOW).failing is True
-
-
-def test_a_manager_whose_every_tick_fails_is_failing():
-    assert check_broadcast(_bstatus(tick_failures=20), NOW).failing is True
-    assert check_broadcast(_bstatus(tick_failures=19), NOW).failing is False
+    pytest.param([
+        (_bstatus(updated=NOW - timedelta(minutes=11)), True), (None, True),
+    ], id="a_manager_that_stopped_ticking_is_failing"),
+    pytest.param([
+        (_bstatus(tick_failures=20), True), (_bstatus(tick_failures=19), False),
+    ], id="a_manager_whose_every_tick_fails_is_failing"),
+])
+def test_broadcast_check_rules(cases):
+    for status, failing in cases:
+        assert check_broadcast(status, NOW).failing is failing
 
 
 # --- decide: when mail goes out --------------------------------------------

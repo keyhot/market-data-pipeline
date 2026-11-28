@@ -50,17 +50,22 @@ def test_credentials_built_when_env_present(monkeypatch):
     assert creds.refresh_token == "rtok"
 
 
-def test_mapped_stream_carries_the_status_the_policy_reads():
-    """The seam and the policy have to agree on the dict shape. `find_stream`
-    originally mapped only {id, title}, so `policy._stream_active` — which
-    reads `stream["status"] == "active"` — was False on every tick and the
-    manager would never have created or transitioned anything, with the whole
-    suite green (A2's tests hand-build yt_state)."""
-    mapped = map_stream(_API_STREAM)
+@pytest.mark.parametrize("raw, status, health", [
+    # Seam and policy must agree on dict shape: find_stream once mapped only
+    # {id, title}, so policy._stream_active (status == "active") stayed False
+    # and manager never transitioned (A2's hand-built yt_state stayed green).
+    pytest.param(_API_STREAM, "active", "good",
+        id="mapped_stream_carries_the_status_the_policy_reads"),
+    # absent healthStatus must not raise
+    pytest.param({**_API_STREAM, "status": {"streamStatus": "inactive"}},
+        "inactive", None, id="inactive_stream_maps_to_a_non_active_status"),
+])
+def test_map_stream_shapes(raw, status, health):
+    mapped = map_stream(raw)
     assert mapped["id"] == "s-1"
     assert mapped["title"] == "Market Data Pipeline"
-    assert mapped["status"] == "active"
-    assert mapped["health"] == "good"
+    assert mapped["status"] == status
+    assert mapped["health"] is None if health is None else mapped["health"] == health
 
 
 def test_api_shaped_stream_drives_the_policy_to_act():
@@ -75,13 +80,6 @@ def test_api_shaped_stream_drives_the_policy_to_act():
         now=__import__("datetime").datetime(2026, 8, 2, tzinfo=None),
     )
     assert ("create_and_bind",) in actions
-
-
-def test_inactive_stream_maps_to_a_non_active_status():
-    inactive = {**_API_STREAM, "status": {"streamStatus": "inactive"}}
-    mapped = map_stream(inactive)
-    assert mapped["status"] == "inactive"
-    assert mapped["health"] is None  # absent healthStatus must not raise
 
 
 class _Request:

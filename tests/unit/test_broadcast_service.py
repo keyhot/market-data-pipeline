@@ -410,22 +410,18 @@ def test_state_persists_across_ticks_so_backoff_holds():
     assert applied.count(("create_and_bind",)) == 1
 
 
-def test_main_exits_2_without_oauth(monkeypatch):
-    """Fail-closed, mirroring the director's OBS-unreachable exit: systemd
-    restarts it, and it comes up as soon as the secret is present."""
-    for key in (
-        "YOUTUBE_OAUTH_CLIENT_ID",
-        "YOUTUBE_OAUTH_CLIENT_SECRET",
-        "YOUTUBE_OAUTH_REFRESH_TOKEN",
-    ):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("BROADCAST_ENABLED", "1")
-    assert service.main() == 2
-
-
-def test_main_exits_0_when_disabled(monkeypatch):
-    monkeypatch.setenv("BROADCAST_ENABLED", "0")
-    assert service.main() == 0
+@pytest.mark.parametrize("enabled,clear_oauth,expected", [
+    # Fail-closed, mirroring director's OBS-unreachable exit: systemd restarts
+    # it and it comes up as soon as the secret is present.
+    pytest.param("1", True, 2, id="main_exits_2_without_oauth"),
+    pytest.param("0", False, 0, id="main_exits_0_when_disabled"),
+])
+def test_main_exit_codes(monkeypatch, enabled, clear_oauth, expected):
+    if clear_oauth:
+        for suf in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"):
+            monkeypatch.delenv(f"YOUTUBE_OAUTH_{suf}", raising=False)
+    monkeypatch.setenv("BROADCAST_ENABLED", enabled)
+    assert service.main() == expected
 
 
 @pytest.mark.parametrize("elapsed,expected", [(29, False), (31, True)])

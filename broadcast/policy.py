@@ -19,8 +19,8 @@ Decision order (each step short-circuits the next where appropriate):
 
 Mutation checks: `_backoff_ok` and the grace comparison both use `>=` so the
 boundary case is a *pass*, not a hold — verified by
-`test_create_at_exact_backoff_boundary_is_allowed` (a `>` mutation would
-silently make that test fail).
+`test_create_backoff_boundary[create_at_exact_backoff_boundary_is_allowed]`
+(a `>` mutation would silently make that case fail).
 """
 
 from dataclasses import dataclass
@@ -78,7 +78,7 @@ class BroadcastState:
 def _backoff_ok(state: BroadcastState, config: BroadcastConfig, now: datetime) -> bool:
     """`>=` on the backoff boundary — at exactly `create_backoff_seconds` a
     retry is permitted. (Plan mutation check: a `>` would silently break
-    `test_create_at_exact_backoff_boundary_is_allowed`.)"""
+    `test_create_backoff_boundary[create_at_exact_backoff_boundary_is_allowed]`.)"""
     if state.last_create_at is None:
         return True
     return now - state.last_create_at >= timedelta(
