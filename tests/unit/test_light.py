@@ -12,6 +12,8 @@ into a page render — the KI-050 lesson, tested here rather than trusted.
 import dataclasses
 import json
 
+import pytest
+
 from world.light import DEFAULT_LIGHT, as_json, light_for
 from world.plate import load_manifest
 
@@ -48,26 +50,6 @@ def test_as_json_round_trips_every_field_the_page_reads():
     assert set(payload["contact"]) >= {"opacity", "widthScale", "throwScale"}
 
 
-def test_a_non_monotonic_ramp_degrades_instead_of_lighting_the_wrong_side():
-    # A ramp that isn't shade < base < lit would darken the LIT side of a
-    # figure and brighten the SHADE side — worse than no lighting model at
-    # all, so this must degrade exactly like a missing block, not pass a
-    # backwards ramp through to the page.
-    manifest = load_manifest()
-    poisoned = dataclasses.replace(
-        manifest,
-        light={
-            "key": [1339, 455],
-            "direction": [-0.55, 0.84],
-            "warmth": "#f0a848",
-            "ambient": "#1a2030",
-            "ramp": {"lit": -0.30, "base": 0.0, "shade": 0.34},
-            "contact": {"opacity": 0.38, "widthScale": 1.15, "throwScale": 7},
-        },
-    )
-    assert light_for(poisoned) is DEFAULT_LIGHT
-
-
 def test_an_explicitly_flat_ramp_still_keeps_its_measured_key():
     # A flat ramp (lit == base == shade == 0) is not malformed — an art
     # direction of "no ramp contribution here" — so it must not be treated
@@ -90,21 +72,36 @@ def test_an_explicitly_flat_ramp_still_keeps_its_measured_key():
     assert model.key == (1339, 455)
 
 
-def test_a_light_block_missing_a_required_field_degrades_rather_than_raising():
-    # Exercises the try/except path directly: a `contact` with no `throwScale`
-    # must not propagate a KeyError into a page render.
-    manifest = load_manifest()
-    poisoned = dataclasses.replace(
-        manifest,
-        light={
-            "key": [1339, 455],
-            "direction": [-0.55, 0.84],
-            "warmth": "#f0a848",
-            "ambient": "#1a2030",
-            "ramp": {"lit": 0.30, "base": 0.0, "shade": -0.34},
-            "contact": {"opacity": 0.38, "widthScale": 1.15},
-        },
-    )
+@pytest.mark.parametrize(
+    "override",
+    [
+        # A ramp that isn't shade < base < lit would darken the LIT side of a
+        # figure and brighten the SHADE side — worse than no lighting model at
+        # all, so this must degrade exactly like a missing block, not pass a
+        # backwards ramp through to the page.
+        pytest.param(
+            {"ramp": {"lit": -0.30, "base": 0.0, "shade": 0.34}},
+            id="a_non_monotonic_ramp_degrades_instead_of_lighting_the_wrong_side",
+        ),
+        # Exercises the try/except path directly: a `contact` with no `throwScale`
+        # must not propagate a KeyError into a page render.
+        pytest.param(
+            {"contact": {"opacity": 0.38, "widthScale": 1.15}},
+            id="a_light_block_missing_a_required_field_degrades_rather_than_raising",
+        ),
+    ],
+)
+def test_a_poisoned_light_block_degrades_to_the_default(override):
+    light = {
+        "key": [1339, 455],
+        "direction": [-0.55, 0.84],
+        "warmth": "#f0a848",
+        "ambient": "#1a2030",
+        "ramp": {"lit": 0.30, "base": 0.0, "shade": -0.34},
+        "contact": {"opacity": 0.38, "widthScale": 1.15, "throwScale": 7},
+        **override,
+    }
+    poisoned = dataclasses.replace(load_manifest(), light=light)
     assert light_for(poisoned) is DEFAULT_LIGHT
 
 

@@ -427,37 +427,36 @@ def test_an_accent_gestures_by_kind_rather_than_all_of_them_rotating():
     )
 
 
-def test_how_far_a_head_may_sink_is_declared_per_body():
-    """`slump` drops the head a fixed distance, but how much room there is to
-    drop into is a property of the body: the figure's head already overlaps its
-    chest at rest, so the shared distance buried a third of it and read blobby
-    rather than dejected. Every body has to say."""
+@pytest.mark.parametrize(
+    ("const", "why"),
+    [
+        # `slump` drops the head a fixed distance, but the room to drop into is a
+        # property of the body: the figure's head already overlaps its chest at
+        # rest, so the shared distance buried a third of it and read blobby.
+        pytest.param(
+            "HEAD_TRAVEL", "the neckless body sinks furthest",
+            id="how_far_a_head_may_sink_is_declared_per_body",
+        ),
+        # A shadow is the only thing telling a viewer where the floor is, and its
+        # width is a property of the body — the MODEL stands wider than the figure.
+        # Same registry shape as HEAD_TRAVEL, checked for the same reason: a new
+        # body silently inheriting someone else's footprint reads as floating.
+        # The ordering outlived the body that first justified it: since increment
+        # 11 it is the machine's two legs, 48 units apart against the figure's 38.
+        pytest.param(
+            "SHADOW_WIDTH", "the bar cluster stands wider",
+            id="every_body_declares_its_own_contact_patch",
+        ),
+    ],
+)
+def test_every_body_declares_its_own_registry_entry(const, why):
     body = _world_source()
     listed = re.search(r"const STYLES = \[(.*?)\]", body, re.S).group(1)
     styles = set(re.findall(r'"([a-z]+)"', listed))
-    declared = re.search(r"const HEAD_TRAVEL = \{(.*?)\}", body, re.S).group(1)
-    travel = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
-    assert set(travel) == styles, f"{sorted(travel)} vs {sorted(styles)}"
-    assert travel["figure"] < travel["bars"], "the neckless body sinks furthest"
-
-
-def test_every_body_declares_its_own_contact_patch():
-    """A shadow is the only thing telling a viewer where the floor is, and its
-    width is a property of the body — the MODEL stands wider than the figure.
-    Same registry shape as HEAD_TRAVEL, checked for the same reason: a new
-    body silently inheriting someone else's footprint reads as floating.
-
-    The ordering outlived the body that first justified it. It used to be the
-    candle cluster's five splayed bars; since increment 11 it is the machine's
-    two legs, which plant 48 units apart against the figure's 38.
-    """
-    body = _world_source()
-    listed = re.search(r"const STYLES = \[(.*?)\]", body, re.S).group(1)
-    styles = set(re.findall(r'"([a-z]+)"', listed))
-    declared = re.search(r"const SHADOW_WIDTH = \{(.*?)\}", body, re.S).group(1)
-    widths = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
-    assert set(widths) == styles, f"{sorted(widths)} vs {sorted(styles)}"
-    assert widths["bars"] > widths["figure"], "the bar cluster stands wider"
+    declared = re.search(rf"const {const} = \{{(.*?)\}}", body, re.S).group(1)
+    values = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
+    assert set(values) == styles, f"{sorted(values)} vs {sorted(styles)}"
+    assert values["figure"] < values["bars"], why
 
 
 def test_a_shadow_is_a_sibling_of_its_body_not_a_child_of_it():
@@ -9954,43 +9953,40 @@ def _nowband_driver(state: str) -> str:
 
 
 @needs_node
-def test_the_now_band_publishes_the_traders_open_trades_and_pnl():
-    """KI-065: Task 10 deleted the trader's `open_trades` / `profit_pct`
-    readout - correctly, it floated beside the figure with no surface under
-    it - and nothing else in the room or the overlays carries it. The show's
-    stated premise is that an AI trades crypto live, loses money and
-    publishes every loss forever; this is the loss. It goes on `#nowband`,
-    beside the model's record, which is where a newcomer already looks."""
-    emitted = _run_node(
-        _nowband_driver(
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        # KI-065: Task 10 deleted the trader's `open_trades` / `profit_pct`
+        # readout - correctly, it floated beside the figure with no surface under
+        # it - and nothing else in the room or the overlays carries it. The show's
+        # stated premise is that an AI trades crypto live, loses money and
+        # publishes every loss forever; this is the loss. It goes on `#nowband`,
+        # beside the model's record, which is where a newcomer already looks.
+        pytest.param(
             '{ prices: { BTCUSDT: 118432.5 }, symbols: {},'
             ' model: { accuracy: { wins: 3, losses: 5, hit_rate: 0.375,'
             ' window: 8 } },'
             ' trader: { open_trades: 2, profit_pct: -1.3712, mood: "weighing" } }',
-        )
-    )
-
-    assert "2 open" in emitted["text"], emitted["text"]
-    assert "-1.37%" in emitted["text"], emitted["text"]
-    assert "trader" in emitted["text"]
-    # The model's record is untouched beside it.
-    assert "3W 5L" in emitted["text"]
-
-
-@needs_node
-def test_the_now_band_says_dash_when_no_sidecar_is_running():
-    """`state.trader` is null until a `trader_*` event arrives, and those come
-    from the freqtrade sidecar - an opt-in compose profile that is not running
-    on this stack. The cell renders anyway, the way the model's record does
-    when its accuracy is unknown: a named slot with an em dash is honest, an
-    absent slot silently un-publishes the premise again."""
-    emitted = _run_node(
-        _nowband_driver(
+            # "3W 5L": the model's record is untouched beside it.
+            ["2 open", "-1.37%", "trader", "3W 5L"],
+            id="the_now_band_publishes_the_traders_open_trades_and_pnl",
+        ),
+        # `state.trader` is null until a `trader_*` event arrives, and those come
+        # from the freqtrade sidecar - an opt-in compose profile that is not running
+        # on this stack. The cell renders anyway, the way the model's record does
+        # when its accuracy is unknown: a named slot with an em dash is honest, an
+        # absent slot silently un-publishes the premise again.
+        pytest.param(
             "{ prices: {}, symbols: {}, model: {}, trader: null }",
-        )
-    )
-
-    assert "trader —" in emitted["text"], emitted["text"]
+            ["trader —"],
+            id="the_now_band_says_dash_when_no_sidecar_is_running",
+        ),
+    ],
+)
+def test_the_now_band_trader_cell(state, expected):
+    emitted = _run_node(_nowband_driver(state))
+    for text in expected:
+        assert text in emitted["text"], emitted["text"]
 
 
 def test_every_declared_text_placement_is_read_by_the_page():

@@ -87,27 +87,6 @@ def test_severity_ignores_confidence_and_outcome(probability, direction, realize
     )
 
 
-def test_horizon_not_reached_leaves_pending():
-    with (
-        patch("world.resolver.get_unresolved_signals", return_value=[_signal()]),
-        patch("world.resolver.resolve_signal") as mock_resolve,
-        patch("world.resolver.append_world_events") as mock_append,
-    ):
-        resolutions = resolve_pending(now=SIGNAL_TS + timedelta(minutes=5))
-
-    assert resolutions == []
-    mock_resolve.assert_not_called()
-    mock_append.assert_not_called()
-
-
-def test_missing_realized_bar_leaves_pending():
-    resolutions, mock_resolve, mock_append = _run(_signal(), 100.0, None)
-
-    assert resolutions == []
-    mock_resolve.assert_not_called()
-    mock_append.assert_not_called()
-
-
 def test_concurrent_resolution_emits_no_second_event():
     resolutions, _, mock_append = _run(
         _signal(), 100.0, 110.0, resolve_returns=0
@@ -117,14 +96,34 @@ def test_concurrent_resolution_emits_no_second_event():
     mock_append.assert_not_called()
 
 
-def test_unknown_interval_left_pending():
-    signal = {**_signal(), "interval": "3h"}
+@pytest.mark.parametrize(
+    ("signal", "now", "bars"),
+    [
+        pytest.param(
+            _signal(), SIGNAL_TS + timedelta(minutes=5), None,
+            id="horizon_not_reached_leaves_pending",
+        ),
+        pytest.param(
+            _signal(), NOW, {SIGNAL_TS: 100.0, TARGET_TS: None},
+            id="missing_realized_bar_leaves_pending",
+        ),
+        pytest.param(
+            {**_signal(), "interval": "3h"}, NOW, None,
+            id="unknown_interval_left_pending",
+        ),
+    ],
+)
+def test_a_signal_is_left_pending(signal, now, bars):
     with (
         patch("world.resolver.get_unresolved_signals", return_value=[signal]),
+        patch(
+            "world.resolver.get_bar_close",
+            side_effect=lambda s, i, ts: bars.get(ts),
+        ),
         patch("world.resolver.resolve_signal") as mock_resolve,
         patch("world.resolver.append_world_events") as mock_append,
     ):
-        resolutions = resolve_pending(now=NOW)
+        resolutions = resolve_pending(now=now)
 
     assert resolutions == []
     mock_resolve.assert_not_called()

@@ -640,37 +640,6 @@ def _smoothed_down_run(pixels, size, x, y0, max_delta=6, win=3, sustain=2):
     return extend
 
 
-def test_the_desk_plate_text_surface_is_the_plates_own_smooth_desktop():
-    """Task 9 review, Important 2: the first `desk-plate-trader` measurement
-    used the plinths' absolute-RGB method, which is blind to the desk lamp's
-    own lighting gradient across what is actually one continuous flat
-    desktop — it measured a threshold artifact (9px), not the surface's real
-    ceiling. This re-derives the surface with the gradient-tolerant method
-    that replaced it: at every column the declared rect spans, a smoothed
-    downward walk from its own top edge must reach at least its own height
-    before hitting a sustained edge. A repaint that opened a seam through the
-    middle of the desk, or shrank the lit pool the rect sits in, would leave
-    some column short of that and fail here.
-    """
-    manifest = load_manifest()
-    surface = next(
-        s for s in manifest.text_surfaces if s["id"] == "desk-plate-trader"
-    )
-    with Image.open(PLATE_PNG) as im:
-        pixels = im.convert("RGB").load()
-        size = im.size
-        shortfalls = [
-            (x, run)
-            for x in range(surface["x"], surface["x"] + surface["w"])
-            for run in [_smoothed_down_run(pixels, size, x, surface["y"])]
-            if run < surface["h"]
-        ]
-        assert shortfalls == [], (
-            f"desk-plate-trader: {len(shortfalls)} column(s) fall short of "
-            f"the declared height {surface['h']}, e.g. {shortfalls[:3]}"
-        )
-
-
 # --- Task 10: the model gets a name surface too -----------------------------
 #
 # The trader sits at a painted desk, which has a plate; the model stands on
@@ -682,51 +651,6 @@ def test_the_desk_plate_text_surface_is_the_plates_own_smooth_desktop():
 # running 5x+ the declared box in every direction, so `floor-model` ships at a
 # modest size comfortably inside the verified region rather than chasing the
 # fragile maximal rect — Task 9's own precedent.
-
-
-def test_the_model_floor_text_surface_is_the_plates_own_clean_floor():
-    """`floor-model` must still be real, seamless floor on the plate this
-    manifest names — the same one-directional shape as the desk-plate
-    sibling above: this can fail if a repaint opens a seam through the
-    surface or shrinks the clear floor lane below the model's feet, not if
-    the plate could now support something bigger than currently claimed.
-    """
-    manifest = load_manifest()
-    surface = next(s for s in manifest.text_surfaces if s["id"] == "floor-model")
-    with Image.open(PLATE_PNG) as im:
-        pixels = im.convert("RGB").load()
-        size = im.size
-        shortfalls = [
-            (x, run)
-            for x in range(surface["x"], surface["x"] + surface["w"])
-            for run in [_smoothed_down_run(pixels, size, x, surface["y"])]
-            if run < surface["h"]
-        ]
-        assert shortfalls == [], (
-            f"floor-model: {len(shortfalls)} column(s) fall short of the "
-            f"declared height {surface['h']}, e.g. {shortfalls[:3]}"
-        )
-
-
-def test_the_model_floor_surface_does_not_collide_with_the_tube_glow():
-    """The one piece of context Task 9's own report flagged forward for
-    whoever adds the next surface: it must not land on `tubes-floor`, the
-    additive glow rect the swell paints over the open floor lane by the
-    tubes (KI-056's sibling risk - amber light under a name tag would be the
-    same washed-out-content failure, one surface over)."""
-
-    def _intersects(a, b):
-        return (
-            a["x"] < b["x"] + b["w"]
-            and b["x"] < a["x"] + a["w"]
-            and a["y"] < b["y"] + b["h"]
-            and b["y"] < a["y"] + a["h"]
-        )
-
-    manifest = load_manifest()
-    floor_model = next(s for s in manifest.text_surfaces if s["id"] == "floor-model")
-    tubes_floor = next(g for g in manifest.glow if g["id"] == "tubes-floor")
-    assert not _intersects(floor_model, tubes_floor)
 
 
 # --- Task 10 review round 2: the trader's name comes off the trader's own
@@ -755,13 +679,45 @@ def test_the_model_floor_surface_does_not_collide_with_the_tube_glow():
 # page source carries.
 
 
-def test_the_desk_face_trader_text_surface_is_the_plates_own_clean_panel():
-    """Same one-directional shape as every sibling in this file: this can
-    fail if a repaint opens a seam through the desk's front panel or shrinks
-    the clean run below the declared height, not if the plate could now
-    support something bigger than currently claimed."""
+@pytest.mark.parametrize(
+    "surface_id",
+    [
+        # Task 9 review, Important 2: the first `desk-plate-trader` measurement
+        # used the plinths' absolute-RGB method, which is blind to the desk lamp's
+        # own lighting gradient across what is actually one continuous flat
+        # desktop — it measured a threshold artifact (9px), not the surface's real
+        # ceiling. This re-derives the surface with the gradient-tolerant method
+        # that replaced it: at every column the declared rect spans, a smoothed
+        # downward walk from its own top edge must reach at least its own height
+        # before hitting a sustained edge. A repaint that opened a seam through the
+        # middle of the desk, or shrank the lit pool the rect sits in, would leave
+        # some column short of that and fail here.
+        pytest.param(
+            "desk-plate-trader",
+            id="the_desk_plate_text_surface_is_the_plates_own_smooth_desktop",
+        ),
+        # `floor-model` must still be real, seamless floor on the plate this
+        # manifest names — the same one-directional shape as the desk-plate
+        # case above: this can fail if a repaint opens a seam through the
+        # surface or shrinks the clear floor lane below the model's feet, not if
+        # the plate could now support something bigger than currently claimed.
+        pytest.param(
+            "floor-model",
+            id="the_model_floor_text_surface_is_the_plates_own_clean_floor",
+        ),
+        # Same one-directional shape as every sibling in this file: this can
+        # fail if a repaint opens a seam through the desk's front panel or shrinks
+        # the clean run below the declared height, not if the plate could now
+        # support something bigger than currently claimed.
+        pytest.param(
+            "desk-face-trader",
+            id="the_desk_face_trader_text_surface_is_the_plates_own_clean_panel",
+        ),
+    ],
+)
+def test_text_surface_is_the_plates_own(surface_id):
     manifest = load_manifest()
-    surface = next(s for s in manifest.text_surfaces if s["id"] == "desk-face-trader")
+    surface = next(s for s in manifest.text_surfaces if s["id"] == surface_id)
     with Image.open(PLATE_PNG) as im:
         pixels = im.convert("RGB").load()
         size = im.size
@@ -772,16 +728,33 @@ def test_the_desk_face_trader_text_surface_is_the_plates_own_clean_panel():
             if run < surface["h"]
         ]
         assert shortfalls == [], (
-            f"desk-face-trader: {len(shortfalls)} column(s) fall short of "
+            f"{surface_id}: {len(shortfalls)} column(s) fall short of "
             f"the declared height {surface['h']}, e.g. {shortfalls[:3]}"
         )
 
 
-def test_the_desk_face_trader_surface_does_not_collide_with_the_tube_glow():
-    """Sibling of the floor-model check above — `desk-face-trader` sits far
-    from `tubes-floor` (x:515-690 vs x:1109-1209), but the rule is checked,
-    not assumed, the same way every new surface in this sprint has been."""
-
+@pytest.mark.parametrize(
+    "surface_id",
+    [
+        # The one piece of context Task 9's own report flagged forward for
+        # whoever adds the next surface: it must not land on `tubes-floor`, the
+        # additive glow rect the swell paints over the open floor lane by the
+        # tubes (KI-056's sibling risk - amber light under a name tag would be the
+        # same washed-out-content failure, one surface over).
+        pytest.param(
+            "floor-model",
+            id="the_model_floor_surface_does_not_collide_with_the_tube_glow",
+        ),
+        # Sibling of the floor-model case above — `desk-face-trader` sits far
+        # from `tubes-floor` (x:515-690 vs x:1109-1209), but the rule is checked,
+        # not assumed, the same way every new surface in this sprint has been.
+        pytest.param(
+            "desk-face-trader",
+            id="the_desk_face_trader_surface_does_not_collide_with_the_tube_glow",
+        ),
+    ],
+)
+def test_text_surface_does_not_collide_with_the_tube_glow(surface_id):
     def _intersects(a, b):
         return (
             a["x"] < b["x"] + b["w"]
@@ -791,9 +764,9 @@ def test_the_desk_face_trader_surface_does_not_collide_with_the_tube_glow():
         )
 
     manifest = load_manifest()
-    desk_face = next(s for s in manifest.text_surfaces if s["id"] == "desk-face-trader")
+    surface = next(s for s in manifest.text_surfaces if s["id"] == surface_id)
     tubes_floor = next(g for g in manifest.glow if g["id"] == "tubes-floor")
-    assert not _intersects(desk_face, tubes_floor)
+    assert not _intersects(surface, tubes_floor)
 
 
 # --- Task 11: KI-055, the tube fill gets a round top ------------------------
