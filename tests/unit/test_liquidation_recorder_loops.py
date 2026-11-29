@@ -303,35 +303,25 @@ def test_app_keepalive_stays_up_while_replies_keep_arriving(monkeypatch):
     assert ws.closed == 0
 
 
-def test_app_keepalive_closes_once_replies_stop(monkeypatch):
-    recorder, _, sleeper = _setup(monkeypatch, stop_after=20)
-
-    def reply_twice(ws, message):
-        if len(ws.sent) <= 2:
-            recorder.on_okx_frame("pong")
-
-    ws = FakeWS(on_send=reply_twice)
-    real_asyncio.run(recorder._app_keepalive(OKX, ws, "ping"))
+@pytest.mark.parametrize("replies, sent, delays", [
     # Last proof at +20s; pings at +30..+50s (<= 30s of silence); +60s is 40s.
-    assert ws.sent == ["ping"] * 5
-    assert ws.closed == 1
-    assert sleeper.delays == [PING_EVERY_S] * 6
-
-
-def test_app_keepalive_measures_silence_from_the_last_proof_not_the_connect(
-    monkeypatch,
-):
-    recorder, clock, sleeper = _setup(monkeypatch, stop_after=20)
+    pytest.param({1, 2}, 5, 6, id="app_keepalive_closes_once_replies_stop"),
     # One reply at tick 3 (+30s); without it the socket would close at +40s.
+    # closes at +70s
+    pytest.param({3}, 6, 7,
+                 id="app_keepalive_measures_silence_from_the_last_proof_not_the_connect"),
+])
+def test_app_keepalive_closes_after_last_reply(monkeypatch, replies, sent, delays):
+    recorder, _, sleeper = _setup(monkeypatch, stop_after=20)
     ws = FakeWS(
         on_send=lambda ws, m: (
-            recorder.on_okx_frame("pong") if len(ws.sent) == 3 else None
+            recorder.on_okx_frame("pong") if len(ws.sent) in replies else None
         )
     )
     real_asyncio.run(recorder._app_keepalive(OKX, ws, "ping"))
-    assert sleeper.delays == [PING_EVERY_S] * 7  # closes at +70s
-    assert ws.sent == ["ping"] * 6
+    assert ws.sent == ["ping"] * sent
     assert ws.closed == 1
+    assert sleeper.delays == [PING_EVERY_S] * delays
 
 
 @pytest.mark.parametrize(
@@ -413,19 +403,6 @@ def test_binance_keepalive_carries_coverage_through_a_quiet_feed(monkeypatch):
     assert recorder.buffer.coverage == [(BINANCE, T0, n_rows), (BINANCE, T0 + 60, 0)]
 
 
-def test_binance_keepalive_closes_when_the_pong_never_comes(monkeypatch):
-    recorder, _, sleeper = _setup(monkeypatch, stop_after=20)
-
-    def never():
-        return real_asyncio.get_running_loop().create_future()
-
-    ws = FakeWS(ping=never)
-    real_asyncio.run(recorder._binance_keepalive(ws))
-    assert ws.closed == 1
-    assert sleeper.delays == [PING_EVERY_S]
-    assert recorder.trackers[BINANCE].last_proof is None
-
-
 def test_binance_keepalive_closes_when_the_ping_itself_fails(monkeypatch):
     recorder, _, sleeper = _setup(monkeypatch, stop_after=20)
 
@@ -438,24 +415,30 @@ def test_binance_keepalive_closes_when_the_ping_itself_fails(monkeypatch):
     assert recorder.trackers[BINANCE].last_proof is None
 
 
-def test_binance_keepalive_closes_after_the_good_pongs_when_a_later_one_is_missed(
-    monkeypatch,
-):
+@pytest.mark.parametrize("good, last_proof", [
+    pytest.param(0, None, id="binance_keepalive_closes_when_the_pong_never_comes"),
+    pytest.param(
+        2,
+        T0 + 2 * PING_EVERY_S,
+        id="binance_keepalive_closes_after_the_good_pongs_when_a_later_one_is_missed",
+    ),
+])
+def test_binance_keepalive_closes_at_a_missed_pong(monkeypatch, good, last_proof):
     recorder, clock, sleeper = _setup(monkeypatch, stop_after=20)
     n = {"pings": 0}
 
-    def sometimes():
+    def ping():
         n["pings"] += 1
         fut = real_asyncio.get_running_loop().create_future()
-        if n["pings"] <= 2:
+        if n["pings"] <= good:
             fut.set_result(None)
         return fut
 
-    ws = FakeWS(ping=sometimes)
+    ws = FakeWS(ping=ping)
     real_asyncio.run(recorder._binance_keepalive(ws))
     assert ws.closed == 1
-    assert sleeper.delays == [PING_EVERY_S] * 3
-    assert recorder.trackers[BINANCE].last_proof == T0 + 2 * PING_EVERY_S
+    assert sleeper.delays == [PING_EVERY_S] * (good + 1)
+    assert recorder.trackers[BINANCE].last_proof == last_proof
 
 
 # --- _flush_loop -----------------------------------------------------------------

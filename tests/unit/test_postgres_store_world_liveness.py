@@ -87,20 +87,6 @@ def _wire(monkeypatch, row, acquire_takes: float = 0.0):
     return conn, pool
 
 
-def test_returns_signal_then_event_in_that_order(monkeypatch):
-    # A swapped return leaves `stale` correct (world.liveness ORs the two
-    # ages, so either being old trips it regardless of which is which) but
-    # transposes signal_age_s and event_age_s — the two numbers a human
-    # reads to tell "the model is dead" from "the world is merely quiet".
-    # Nothing else in this ticket's tests would catch that swap.
-    _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS))
-
-    latest_signal, latest_event = postgres_store.world_liveness_times()
-
-    assert latest_signal == _SIGNAL_TS
-    assert latest_event == _EVENT_TS
-
-
 def test_sets_a_statement_timeout_before_the_read(monkeypatch):
     # MINOR-2: `signals` had no index this query could use, so without a
     # statement-level bound `max(signal_timestamp)` is an unbounded
@@ -215,10 +201,19 @@ def test_bounds_the_connection_acquire_wait(monkeypatch):
     assert pool.timeouts_seen == [postgres_store._HEALTH_PROBE_TIMEOUT_SECONDS]
 
 
-def test_a_never_stored_signal_or_event_reads_as_none(monkeypatch):
-    _wire(monkeypatch, (None, None))
+@pytest.mark.parametrize("stored", [
+    # A swapped return leaves `stale` correct (world.liveness ORs the two
+    # ages, so either being old trips it regardless of which is which) but
+    # transposes signal_age_s and event_age_s — the two numbers a human
+    # reads to tell "the model is dead" from "the world is merely quiet".
+    # Nothing else in this ticket's tests would catch that swap.
+    pytest.param((_SIGNAL_TS, _EVENT_TS), id="returns_signal_then_event_in_that_order"),
+    pytest.param((None, None), id="a_never_stored_signal_or_event_reads_as_none"),
+])
+def test_world_liveness_times_returns_the_stored_pair_in_order(monkeypatch, stored):
+    _wire(monkeypatch, stored)
 
     latest_signal, latest_event = postgres_store.world_liveness_times()
 
-    assert latest_signal is None
-    assert latest_event is None
+    assert latest_signal == stored[0]
+    assert latest_event == stored[1]
