@@ -279,15 +279,18 @@ def test_dq_test_raises_on_rank_deficiency():
 # HAC
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("lag,expected_se", [
-    pytest.param(0, np.sqrt(1.25 / 4), id="hac_lag0_matches_hand_fixture"),
-    pytest.param(1, 0.625, id="hac_lag1_matches_hand_fixture"),
-])
-def test_hac_matches_hand_fixture(lag, expected_se):
+def test_hac_lag0_matches_hand_fixture():
     d = np.array([1.0, 2.0, 3.0, 4.0])
-    mean, _, hi = hac_mean_ci(d, lag=lag)
+    mean, lo, hi = hac_mean_ci(d, lag=0)
     se = (hi - mean) / 1.959964
-    assert se == pytest.approx(expected_se, abs=1e-9)
+    assert se == pytest.approx(np.sqrt(1.25 / 4), abs=1e-9)
+
+
+def test_hac_lag1_matches_hand_fixture():
+    d = np.array([1.0, 2.0, 3.0, 4.0])
+    mean, lo, hi = hac_mean_ci(d, lag=1)
+    se = (hi - mean) / 1.959964
+    assert se == pytest.approx(0.625, abs=1e-9)
 
 
 def test_hac_ar1_se_exceeds_lag0_se():
@@ -653,7 +656,7 @@ def test_primary_pass_all_16_combinations(p_uc, p_cc, p_dq, ci_lo, expected):
         p_dq=0.10 if p_dq else 0.01,
         coverage=0.8, n=1000,
     )
-    ci_lo_val = 0.01 if ci_lo else -0.01  # a CI straddling zero (lo <= 0) fails
+    ci_lo_val = 0.01 if ci_lo else -0.01
     assert primary_pass(cal, ci_lo_val) is expected
 
 
@@ -666,6 +669,12 @@ def test_primary_pass_boundaries():
     cal_ok = Calibration(p_uc=0.5, p_cc=0.5, p_dq=0.5, coverage=0.8, n=100)
     assert primary_pass(cal_ok, 0.0) is False
     assert primary_pass(cal_ok, 1e-9) is True
+
+
+def test_primary_pass_ci_straddling_zero_fails():
+    cal_ok = Calibration(p_uc=0.5, p_cc=0.5, p_dq=0.5, coverage=0.8, n=100)
+    ci_lo = -0.5  # straddles zero (hi would be positive) -> lo <= 0 -> fail
+    assert primary_pass(cal_ok, ci_lo) is False
 
 
 def test_overall_verdict_table():

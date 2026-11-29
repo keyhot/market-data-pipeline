@@ -181,14 +181,20 @@ def test_vol_state_hist_includes_month_itself():
 # exposure
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("state,sigma_tgt,sigma_prev,expected", [
-    pytest.param("high", 0.6, 1.0, 0.6, id="exposure_high_below_cap"),
-    pytest.param("high", 1.3, 1.0, 1.0, id="exposure_high_capped"),
-    pytest.param("low", 0.9, 1.0, 0.9, id="exposure_low_verbatim_no_floor"),
-    pytest.param("medium", 0.1, 5.0, 1.0, id="exposure_medium_is_one"),
-])
-def test_exposure_by_state(state, sigma_tgt, sigma_prev, expected):
-    assert exposure(state, sigma_tgt, sigma_prev, L_MAX) == pytest.approx(expected)
+def test_exposure_high_below_cap():
+    assert exposure("high", 0.6, 1.0, L_MAX) == pytest.approx(0.6)
+
+
+def test_exposure_high_capped():
+    assert exposure("high", 1.3, 1.0, L_MAX) == pytest.approx(1.0)
+
+
+def test_exposure_low_verbatim_no_floor():
+    assert exposure("low", 0.9, 1.0, L_MAX) == pytest.approx(0.9)
+
+
+def test_exposure_medium_is_one():
+    assert exposure("medium", 0.1, 5.0, L_MAX) == pytest.approx(1.0)
 
 
 # --------------------------------------------------------------------------
@@ -493,6 +499,14 @@ def test_lw_lag_zero_matches_hand_computed_delta_method_5point():
 # Verdict table (Amendment 1: symbol_pass is a conjunction of two CIs)
 # --------------------------------------------------------------------------
 
+def test_symbol_pass_conjunction():
+    assert symbol_pass(ci_lo_bh=1.0, ci_lo_ebar=0.0) is False
+    assert symbol_pass(ci_lo_bh=0.0, ci_lo_ebar=1.0) is False
+    assert symbol_pass(ci_lo_bh=1.0, ci_lo_ebar=1.0) is True
+    assert symbol_pass(ci_lo_bh=0.0, ci_lo_ebar=0.0) is False
+    assert symbol_pass(ci_lo_bh=1e-12, ci_lo_ebar=1e-12) is True
+
+
 def test_overall_verdict_over_pairs():
     assert overall_verdict({"BTCUSDT": True, "ETHUSDT": True}) == "PASS"
     assert overall_verdict({"BTCUSDT": True, "ETHUSDT": False}) == "SPLIT"
@@ -500,16 +514,11 @@ def test_overall_verdict_over_pairs():
     assert overall_verdict({"BTCUSDT": False, "ETHUSDT": False}) == "FAIL"
 
 
-@pytest.mark.parametrize("cases", [
-    pytest.param([(1.0, 0.0, False), (0.0, 1.0, False), (1.0, 1.0, True),
-        (0.0, 0.0, False), (1e-12, 1e-12, True)], id="symbol_pass_conjunction"),
-    # KI-094 (Amendment 1): BOTH CIs must be read; distinct values test both are used.
-    pytest.param([(5.0, -5.0, False), (-5.0, 5.0, False)],
-        id="verdict_reads_vs_bh_and_vs_ebar_distinctly_ki094"),
-])
-def test_symbol_pass_checks(cases):
-    for ci_lo_bh, ci_lo_ebar, expected in cases:
-        assert symbol_pass(ci_lo_bh=ci_lo_bh, ci_lo_ebar=ci_lo_ebar) is expected
+def test_verdict_reads_vs_bh_and_vs_ebar_distinctly_ki094():
+    # KI-094 lesson, updated for Amendment 1: BOTH CIs must be read; feed
+    # distinct values and assert the function actually uses both.
+    assert symbol_pass(ci_lo_bh=5.0, ci_lo_ebar=-5.0) is False
+    assert symbol_pass(ci_lo_bh=-5.0, ci_lo_ebar=5.0) is False
 
 
 def test_stage_c_verdict():
