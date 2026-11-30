@@ -3,7 +3,7 @@ import io
 import pytest
 from PIL import Image
 
-from scripts.shoot import frame_is_blank, target_url
+from tools.shoot import frame_is_blank, target_url
 
 
 def _png(pixels_fn, size=(64, 64)) -> bytes:

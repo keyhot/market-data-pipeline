@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from scripts.backup_prune import dumps_to_prune, is_verified_dump, main
+from ops.backup_prune import dumps_to_prune, is_verified_dump, main
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "scripts" / "backup_postgres.sh"
+SCRIPT = REPO / "ops" / "backup_postgres.sh"
 
 # The first bytes pg_dump -Fc writes. A file that does not start with these is
 # not a custom-format archive, whatever its name says.
@@ -81,9 +81,9 @@ def _run_backup(
 ) -> subprocess.CompletedProcess:
     """Run the real script in a throwaway copy of the repo layout."""
     repo = tmp_path / "repo"
-    (repo / "scripts").mkdir(parents=True, exist_ok=True)
-    shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
-    shutil.copy(REPO / "scripts" / "backup_prune.py", repo / "scripts")
+    (repo / "ops").mkdir(parents=True, exist_ok=True)
+    shutil.copy(SCRIPT, repo / "ops" / SCRIPT.name)
+    shutil.copy(REPO / "ops" / "backup_prune.py", repo / "ops")
     (repo / "docker-compose.yml").write_text("services: {}\n")
 
     bin_dir = tmp_path / "bin"
@@ -95,7 +95,7 @@ def _run_backup(
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     return subprocess.run(
-        ["bash", str(repo / "scripts" / SCRIPT.name)],
+        ["bash", str(repo / "ops" / SCRIPT.name)],
         capture_output=True,
         text=True,
         env=env,

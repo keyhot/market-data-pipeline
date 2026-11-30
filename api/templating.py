@@ -43,7 +43,7 @@ def world_modules() -> list[str]:
 def world_page_source(page: str | None = None) -> str:
     """`world.html` followed by its modules in evaluation order: the page's
     whole source as one text, as it was one file before #42. The source checks
-    and `scripts/sheet_build.py` read this, so none of them needs to know which
+    and `tools/sheet_build.py` read this, so none of them needs to know which
     module holds a given declaration. `page` stands in for the template with an
     already-rendered page (a test's served /world)."""
     if page is None:

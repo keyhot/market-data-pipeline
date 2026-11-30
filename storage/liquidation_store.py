@@ -30,7 +30,7 @@ _LIQUIDATIONS_SQL = """
 """
 # No explicit conflict target: ON CONFLICT DO NOTHING with no target catches
 # a violation of either unique index. The two indexes partition by whether
-# venue_trade_id is NULL (scripts/migrate_018.sql) precisely so they never
+# venue_trade_id is NULL (db/migrations/migrate_018.sql) precisely so they never
 # both apply to the same row: Kraken rows (venue_trade_id set) dedupe only
 # on (venue, venue_trade_id), since a cascade can produce several distinct
 # real Kraken fills sharing one (venue, symbol, event_ts, side, price, size)
@@ -83,7 +83,7 @@ _KRAKEN_MINUTES_SQL = """
         liq_size = kraken_trade_minutes.liq_size + EXCLUDED.liq_size
 """
 
-# The recorder's folded-uid set per symbol (scripts/migrate_019.sql), written
+# The recorder's folded-uid set per symbol (db/migrations/migrate_019.sql), written
 # in the SAME transaction as the minute upsert it vouches for: the aggregate
 # and the set that says "these trades are already in it" land together or not
 # at all. REPLACE, never merge: the recorder sends its whole set each time.
@@ -117,7 +117,8 @@ def _warn_fold_state_trouble(action: str, exc: psycopg.Error) -> None:
     _fold_state_last_warned[key] = now
     if isinstance(exc, UndefinedTable):
         what = (
-            "kraken_fold_state is missing (scripts/migrate_019.sql is not applied)"
+            "kraken_fold_state is missing "
+            "(db/migrations/migrate_019.sql is not applied)"
         )
     else:
         what = (
@@ -210,7 +211,7 @@ def write_liquidation_batch(
     recorder's restart-dedupe state; it is stored in this same transaction so
     it can never describe trades the aggregate does not hold, or the other way
     round. If the state statement fails with ANY database error (the table
-    does not exist yet because scripts/migrate_019.sql is not applied, a
+    does not exist yet because db/migrations/migrate_019.sql is not applied, a
     privilege or shape problem, a lock timeout) it is undone alone, by the
     SAVEPOINT, with a rate-limited warning, and the rest of the batch still
     lands, as it did before the table existed. The one exception is a

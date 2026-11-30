@@ -4,7 +4,7 @@ Run before flipping storage defaults (Sprint 7 cutover): exit 0 means every
 bar in the newest CSV snapshot of each symbol exists in Postgres with the
 same close and volume.
 
-Usage: python scripts/check_parity.py [--data-root PATH]
+Usage: python ops/check_parity.py [--data-root PATH]
 """
 
 import argparse

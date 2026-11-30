@@ -688,7 +688,7 @@ def set_now_playing(
 
     The music runner lives on the host (it needs the OBS socket) and the API
     that renders the credit lives in a container, so Postgres is the only thing
-    both can reach. One row, updated in place — see scripts/migrate_015.sql for
+    both can reach. One row, updated in place — see db/migrations/migrate_015.sql for
     why this is not a world_event.
     """
     with get_pool().connection() as conn:

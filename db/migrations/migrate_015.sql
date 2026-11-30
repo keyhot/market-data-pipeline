@@ -1,7 +1,7 @@
 -- Sprint 11 close-out: the music bed's now-playing row.
 -- Idempotent — safe to re-run. Fresh volumes get the same table from
 -- db/init.sql instead; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_015.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_015.sql
 --
 -- Why a table and not a world_event: the bed changes track every ~90 seconds,
 -- and world_events is append-only and feeds salience, mood and the director's

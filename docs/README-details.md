@@ -119,7 +119,7 @@ Copy `.env.example` to `.env` first, then:
 
 ```bash
 docker compose up -d --build        # Postgres + API + scheduler/ingester
-./scripts/smoke_test.sh             # boots the stack and verifies it end to end
+./ops/smoke_test.sh                 # boots the stack and verifies it end to end
 ```
 
 The API lands on `http://localhost:8000`. Open `/world` for the room, `/charts` for the
@@ -312,7 +312,7 @@ contract), [`docs/postgres-schema-spike.md`](postgres-schema-spike.md), and
 `tools/readme_shots.py` starts the real FastAPI app on `127.0.0.1:8765`, replaces every
 storage read with a seeded fake (a random-walk price series and made-up world events),
 and photographs `/world`, `/charts?interval=1m` and `/world?gallery=1` with headless Chrome
-through `scripts/shoot.py`'s DevTools session. It removes `DATABASE_URL` from the
+through `tools/shoot.py`'s DevTools session. It removes `DATABASE_URL` from the
 environment and makes `storage.db.get_pool`, `psycopg.connect` and the pool constructor
 raise before the app is imported, so it cannot reach a database. The scheduler, the Binance
 ingester and CSV snapshots are switched off. The pictures show example data, not market

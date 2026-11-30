@@ -1,7 +1,7 @@
 -- Task 13 fix round (MINOR-2): an index for world_liveness_times()'s
 -- `max(signal_timestamp)` scan. Idempotent — safe to re-run. Fresh volumes
 -- get the same index from db/init.sql instead; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_016.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_016.sql
 --
 -- Why: storage.postgres_store.world_liveness_times() runs
 -- `SELECT max(signal_timestamp) FROM signals` with no symbol filter — by

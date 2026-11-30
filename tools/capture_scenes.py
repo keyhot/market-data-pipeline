@@ -21,9 +21,9 @@ visible to every viewer.
 
 Usage:
 
-    python scripts/capture_scenes.py calm                    # OBS idle
-    python scripts/capture_scenes.py calm --take-control     # OBS live, on air
-    python scripts/capture_scenes.py swell --min-tier 2      # wait for a real one
+    python tools/capture_scenes.py calm                      # OBS idle
+    python tools/capture_scenes.py calm --take-control       # OBS live, on air
+    python tools/capture_scenes.py swell --min-tier 2        # wait for a real one
 """
 
 from __future__ import annotations

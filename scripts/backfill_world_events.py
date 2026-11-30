@@ -7,7 +7,7 @@ world *learned* them rather than *witnessed* them, which the renderer may
 present differently. Nothing is fabricated.
 
 Re-runnable: writes go through append_world_events_backfill, which relies on
-the natural-key unique index from scripts/migrate_012.sql.
+the natural-key unique index from db/migrations/migrate_012.sql.
 
 Usage:
     python scripts/backfill_world_events.py --days 60

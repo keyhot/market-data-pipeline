@@ -2,7 +2,7 @@
 
 `COPY . .` bakes the whole working tree into every image. `backups/` holds
 Postgres dumps (about 2.5 GB) and `.venv-forecast/` the torch venv (about
-1 GB); neither is read inside a container (`scripts/ops_alert.py` runs on the
+1 GB); neither is read inside a container (`ops/ops_alert.py` runs on the
 host, the forecast venv is host-only), so both stay out of the build context.
 """
 

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from scripts.check_parity import compare_bars
+from ops.check_parity import compare_bars
 
 
 def _csv_df():

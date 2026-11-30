@@ -1,7 +1,7 @@
 -- Sprint 12 follow-up migration: price_bars.volume BIGINT -> NUMERIC(28, 8).
 -- Idempotent-ish (guarded on the current type) — safe to re-run.
 -- Fresh volumes get NUMERIC from db/init.sql instead; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_013.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_013.sql
 --
 -- Why: crypto base-asset volume is fractional (e.g. 0.4213 BTC), but the
 -- column was BIGINT, so upsert_price_bars' int() truncated every fraction and

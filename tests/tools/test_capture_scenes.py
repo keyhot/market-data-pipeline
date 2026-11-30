@@ -3,7 +3,7 @@ the harness exists to photograph a live stream, so nothing here may touch one.""
 
 import pytest
 
-from scripts import capture_scenes
+from tools import capture_scenes
 
 
 class FakeResp:

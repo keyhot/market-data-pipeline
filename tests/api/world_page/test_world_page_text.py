@@ -374,7 +374,7 @@ def test_a_label_whose_text_would_overflow_its_box_is_caught():
 
 @needs_node
 def test_a_built_characters_nametag_is_reachable_from_outside_character():
-    """Real bug this ticket shipped once, caught only by `scripts/shoot.py`'s
+    """Real bug this ticket shipped once, caught only by `tools/shoot.py`'s
     screenshot, not by any Node-block test above: `character()` builds
     `nameTag` and adds it to the container, but the returned tracking object
     (`const char = {...}`) never listed it - `model.nameTag.text = ""`

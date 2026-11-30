@@ -2,7 +2,7 @@
 -- count the trades its predecessor already flushed a second time.
 -- Idempotent — safe to re-run. Fresh volumes get this from db/init.sql;
 -- keep both in sync. Apply:
---   docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_019.sql
+--   docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_019.sql
 --
 -- NOT APPLIED to any database by the change that added this file. Applying it
 -- to the live database is the owner's decision.

@@ -8,10 +8,9 @@ What it does:
      any depth (module level, function level, TYPE_CHECKING), resolving relative
      imports and the bare sibling imports that scripts/ uses through sys.path.
   2. Map each file to a group by path (GROUP_BY_PREFIX; the P0 layout still has the
-     old directories, which map to the group they join: alerts/ -> ops, config/ +
-     schemas/ -> core; after P3 director/ and broadcast/ hold only the one-file
-     shim of the live unit path and still count as stream). A file with no group
-     fails.
+     old directories, which map to the group they join: config/ + schemas/ -> core;
+     after P3 director/ and broadcast/ hold only the one-file shim of the live unit
+     path and still count as stream). A file with no group fails.
   3. Rule A: core imports nothing internal.
      Rule B: a cross-group import must go in an allowed direction (ALLOWED_DIRECTIONS)
      and must target `<group>.public` (or any `core.*`).
@@ -29,7 +28,8 @@ What it does:
      narrow `storage` shim of variant A, which the design keeps for good.
 
 Not seen by an AST check: file-path dependencies (V23 `world/plate.py` reading
-`api/static/...`, V24 `storage/migrations.py` scanning `scripts/`), dynamic imports.
+`api/static/...`, and V24, `storage/migrations.py` scanning `scripts/`, fixed in P5:
+it scans `db/migrations/`), dynamic imports.
 V15 (`stream.soak_report` -> `broadcast.events`) is inside the stream group by the
 grouping above, so it has no row.
 """
@@ -67,8 +67,8 @@ GROUP_BY_PREFIX = [
     # music/ is gone: its package moved to stream/music/ (no shim, no unit ran it).
     ("director/", "stream"),
     ("broadcast/", "stream"),
-    # P0 layout: old directories that join a group (the code moves in P5, P7)
-    ("alerts/", "ops"),
+    # P0 layout: old directories that join a group (the code moves in P7).
+    # alerts/ left this list in P5: the package is ops/alerts/ now.
     ("config/", "core"),
     ("schemas/", "core"),
 ]
@@ -324,8 +324,8 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("stream/director/events.py", "storage.postgres_store", "V11", "P8", ""),
     # V12: broadcast.service -> storage.postgres_store
     ("stream/broadcast/service.py", "storage.postgres_store", "V12", "P8", ""),
-    # V14: alerts.rules -> broadcast.service constant
-    ("alerts/rules.py", "stream.broadcast.service", "V14", "P9", ""),
+    # V14: ops.alerts.rules -> broadcast.service constant
+    ("ops/alerts/rules.py", "stream.broadcast.service", "V14", "P9", ""),
     # V16: stream.soak_report -> storage.postgres_store
     ("stream/soak_report.py", "storage.postgres_store", "V16", "P8", ""),
     # V17: stream.soak_report -> world.state
@@ -425,25 +425,16 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
         "permanent",
         "shim",
     ),
-    # V25: tools <-> scripts, sheet_build -> tools/api/world
-    ("scripts/sheet_build.py", "api.templating", "V25", "P5", ""),
-    ("scripts/sheet_build.py", "tools.measure_chair", "V25", "P5", ""),
-    ("scripts/sheet_build.py", "world.light", "V25", "P5", ""),
-    ("scripts/sheet_build.py", "world.plate", "V25", "P5", ""),
-    ("scripts/sheet_build.py", "world.visuals", "V25", "P5", ""),
-    ("tools/readme_shots.py", "scripts.shoot", "V25", "P5", ""),
     # V26: not in the design table: wrappers and scripts that move, and the two
     # frozen ingestion paths (design item 7)
+    ("ops/check_parity.py", "scripts.backfill_postgres", "V26", "P8", ""),
+    ("ops/check_parity.py", "storage.postgres_store", "V26", "P8", ""),
     ("scripts/backfill_history.py", "ingestion.binance_provider", "V26", "P9", ""),
     ("scripts/backfill_history.py", "storage.writes", "V26", "P8", ""),
     ("scripts/backfill_postgres.py", "storage.postgres_store", "V26", "P8", ""),
     ("scripts/backfill_world_events.py", "ingestion.binance_provider", "V26", "P9", ""),
     ("scripts/backfill_world_events.py", "storage.postgres_store", "V26", "P8", ""),
     ("scripts/backfill_world_events.py", "world.salience", "V26", "P9", ""),
-    ("scripts/capture_scenes.py", "stream.obs.control", "V26", "P5", ""),
-    ("scripts/capture_scenes.py", "stream.obs.scene", "V26", "P5", ""),
-    ("scripts/capture_scenes.py", "world.state", "V26", "P5", ""),
-    ("scripts/check_parity.py", "storage.postgres_store", "V26", "P8", ""),
     (
         "scripts/e17_a0_report.py",
         "ingestion.deribit_dvol",
@@ -461,8 +452,7 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("scripts/liquidation_recorder.py", "storage.liquidation_store", "V26", "P11", ""),
     ("scripts/measure_chair.py", "tools.measure_chair", "V26", "P10", ""),
     ("scripts/music_bed.py", "stream.music.bed", "V26", "P11", ""),
-    ("scripts/ops_alert.py", "alerts.mailer", "V26", "P11", ""),
-    ("scripts/ops_alert.py", "alerts.rules", "V26", "P11", ""),
+    ("scripts/ops_alert.py", "ops.ops_alert", "V26", "P11", ""),
     (
         "scripts/order_flow_report.py",
         "ingestion.binance_provider",

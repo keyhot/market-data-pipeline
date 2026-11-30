@@ -30,7 +30,7 @@ from storage.migrations import (
 
 REPO = Path(__file__).resolve().parents[2]
 INIT_SQL = REPO / "db" / "init.sql"
-SCRIPTS = REPO / "scripts"
+MIGRATIONS = REPO / "db" / "migrations"
 
 
 # --- the pure comparison ----------------------------------------------------
@@ -117,6 +117,26 @@ class TestOnDiskVersions:
             "019",
         ]
 
+    def test_the_default_scan_dir_is_db_migrations_and_scripts_holds_none(self):
+        # P5 moved the files out of scripts/; a scan of the old directory would
+        # find nothing and the startup check would report nothing, silently.
+        assert migrations.MIGRATIONS_DIR == MIGRATIONS
+        assert MIGRATIONS.is_dir()
+        assert list((REPO / "scripts").glob("migrate_*.sql")) == []
+
+    def test_the_version_is_the_file_name_never_the_directory(self, tmp_path):
+        # The ledger keys on NNN, not on a path: the move from scripts/ to
+        # db/migrations/ cannot make an applied migration look new.
+        for directory in ("scripts", "db/migrations"):
+            (tmp_path / directory).mkdir(parents=True)
+            for name in ("migrate_009.sql", "migrate_013.sql"):
+                (tmp_path / directory / name).write_text("-- x")
+        assert (
+            on_disk_versions(tmp_path / "scripts")
+            == on_disk_versions(tmp_path / "db" / "migrations")
+            == ["009", "013"]
+        )
+
 
 # --- db/init.sql: a fresh volume records what it includes --------------------
 
@@ -167,7 +187,7 @@ class TestInitSql:
         # Recording only, no behaviour change: the eight files that existed
         # when the ledger was added are not edited. A LATER migration appends
         # its own INSERT, which is why this names the eight, not the glob.
-        text = (SCRIPTS / f"migrate_{version}.sql").read_text()
+        text = (MIGRATIONS / f"migrate_{version}.sql").read_text()
         assert "schema_migrations" not in text
 
 
@@ -373,7 +393,7 @@ class TestCheckMigrationLedger:
         self, monkeypatch, tmp_path, db_configured, ledger_logs
     ):
         monkeypatch.setattr(migrations, "read_applied_versions", lambda url=None: None)
-        check_migration_ledger(tmp_path)  # an image with no scripts/
+        check_migration_ledger(tmp_path)  # an image with no db/migrations/
         assert len(_warnings(ledger_logs)) == 1
 
     def test_an_unreadable_database_is_one_warning_and_never_an_exception(
@@ -487,3 +507,21 @@ def test_startup_carries_on_when_the_check_blows_up(monkeypatch):
                 thread.join(timeout=5)
         assert client.get("/openapi.json").status_code == 200
     assert escaped == [], "the exception escaped the startup thread"
+
+
+# --- the error text that names the migration file ----------------------------
+
+
+def test_the_fold_state_error_names_a_migration_file_that_exists(caplog, monkeypatch):
+    # storage/liquidation_store.py tells the operator which file to apply; the
+    # path in that sentence has to be one a checkout can open (P5 moved it).
+    import storage.liquidation_store as store
+
+    monkeypatch.setattr(store, "_fold_state_last_warned", {})
+    with caplog.at_level(logging.WARNING, logger=store.logger.name):
+        store._warn_fold_state_trouble("written", psycopg.errors.UndefinedTable("x"))
+    message = " ".join(r.getMessage() for r in caplog.records)
+    named = re.search(r"\((\S+migrate_019\.sql) is not applied\)", message)
+    assert named, message
+    assert named.group(1) == "db/migrations/migrate_019.sql"
+    assert (REPO / named.group(1)).is_file()

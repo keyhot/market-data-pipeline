@@ -291,7 +291,7 @@ def test_parse_kraken_history_array_is_ascending_not_descending():
 
 def test_kraken_natural_key_collides_but_uid_does_not():
     # The schema fact that justifies venue_trade_id/uq_liquidations_natural's
-    # WHERE clause (scripts/migrate_018.sql): on a busy window, several
+    # WHERE clause (db/migrations/migrate_018.sql): on a busy window, several
     # distinct real fills share (event_ts, side, price, size) — the old
     # natural key, applied to Kraken, would have silently merged them.
     trades = parse_kraken_history(KRAKEN_PAYLOAD, "PF_XBTUSD")

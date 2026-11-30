@@ -2,8 +2,8 @@
 # End-to-end smoke test (Sprint 8): boot the full stack, wait for a stored
 # crypto bar, and assert the API serves it. Exits 0 on success.
 #
-#   ./scripts/smoke_test.sh            # boot, verify, leave running
-#   KEEP_DOWN=1 ./scripts/smoke_test.sh  # compose down when finished
+#   ./ops/smoke_test.sh                # boot, verify, leave running
+#   KEEP_DOWN=1 ./ops/smoke_test.sh      # compose down when finished
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

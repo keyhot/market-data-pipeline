@@ -10,14 +10,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from alerts import mailer
-from scripts import ops_alert
+from ops import ops_alert
+from ops.alerts import mailer
 
 NOW = datetime(2026, 9, 26, 12, 0, tzinfo=timezone.utc)
 
 
 def _observe_failing():
-    from alerts.rules import Check
+    from ops.alerts.rules import Check
 
     return [Check("world", True, "world stale")]
 
@@ -33,7 +33,7 @@ def test_credentials_in_the_environment_still_send_nothing(monkeypatch, caplog):
     # The real sender is the default; the guard is what stops it here.
     monkeypatch.setenv("ALERT_SMTP_USER", "someone@example.com")
     monkeypatch.setenv("ALERT_SMTP_PASSWORD", "app-password")
-    caplog.set_level(logging.ERROR, logger="scripts.ops_alert")
+    caplog.set_level(logging.ERROR, logger="ops.ops_alert")
     for i in range(3):
         ops_alert.run_once(
             observe=_observe_failing, now=NOW + timedelta(minutes=5 * i)

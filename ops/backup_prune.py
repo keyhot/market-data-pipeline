@@ -10,7 +10,7 @@ The rule here is "keep the newest N **verified** dumps". A file that is not a
 readable custom-format archive is not a backup, so it never occupies a slot in
 that window — it is only ever a candidate for deletion.
 
-Pure and stdlib-only on purpose: `scripts/backup_postgres.sh` runs from host
+Pure and stdlib-only on purpose: `ops/backup_postgres.sh` runs from host
 cron, outside the poetry environment.
 """
 

@@ -89,7 +89,7 @@ def test_the_boot_fallback_retries_a_module_graph_that_never_ran(tmp_path):
     exists for) latched "Waking the world…". The page's inline fallback retries
     it on retryBoot's own `boot_retry` counter, backoff and cap, and stands
     down once main.js has run, so a boot() failure is never reloaded twice.
-    `scripts/check_world_boot.py modblock` drives it in Chrome."""
+    `tools/check_world_boot.py modblock` drives it in Chrome."""
     page = client.get("/world").text
     code = next(b for a, b in _SCRIPT.findall(page) if 'id="world-boot-fallback"' in a)
     backoff = json.loads(

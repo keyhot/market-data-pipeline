@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Photograph the model sheet.
 
-`scripts/shoot.py` is the room's looking glass and its `GATES` are the room's
+`tools/shoot.py` is the room's looking glass and its `GATES` are the room's
 surfaces; the sheet is not one of them and does not belong in that list. What
 it does own — and what is worth reusing rather than re-learning — is the pair
 of guards: readiness is POLLED (`_READY_JS`), and the resulting frame is
@@ -31,8 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.sheet_build import SHEET_H, SHEET_W  # noqa: E402
-from scripts.shoot import _READY_JS, _Session, frame_is_blank  # noqa: E402
+from tools.sheet_build import SHEET_H, SHEET_W  # noqa: E402
+from tools.shoot import _READY_JS, _Session, frame_is_blank  # noqa: E402
 
 PAGE_PATH = "/tools/charsheet/index.html"
 DEFAULT_OUT = ROOT / "data" / "visual-qa" / "char-redesign"
@@ -72,7 +72,7 @@ def shoot_sheet(out: Path, *, settle: float = 1.5) -> Path:
     import shutil
     import tempfile
 
-    from scripts.sheet_build import main as build_prelude
+    from tools.sheet_build import main as build_prelude
 
     build_prelude()
 

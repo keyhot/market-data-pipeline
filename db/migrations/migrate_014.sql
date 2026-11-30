@@ -1,7 +1,7 @@
 -- Hosting-migration guard: let the database say which deployment it is.
 -- Idempotent — safe to re-run. Fresh volumes get the same table from
 -- db/init.sql instead; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_014.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_014.sql
 --
 -- Why: after the move to stream-a1 there are two databases and one of them is
 -- the world's memory. `world_events` is append-only (docs/world-memory.md), so

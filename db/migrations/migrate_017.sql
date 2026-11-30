@@ -1,7 +1,7 @@
 -- C1 · the liquidations recorder: forced-liquidation events plus the minutes
 -- the recorder can PROVE it was listening. Idempotent — safe to re-run.
 -- Fresh volumes get the same tables from db/init.sql; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_017.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_017.sql
 --
 -- Append-only by convention, like world_events: no venue serves free
 -- liquidation history, so a row lost here is lost for good. The writer only

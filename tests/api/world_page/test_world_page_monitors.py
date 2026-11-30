@@ -522,7 +522,7 @@ def test_the_animation_sheet_keeps_the_room_too():
 
 
 def test_the_page_reports_that_it_has_drawn():
-    # scripts/shoot.py polls this instead of guessing a duration.
+    # tools/shoot.py polls this instead of guessing a duration.
     assert "window.__worldDrawn = true" in _world_source()
 
 

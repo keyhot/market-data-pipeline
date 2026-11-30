@@ -1,7 +1,7 @@
 -- Sprint 9 migration: add signals + world_events to an EXISTING volume.
 -- Idempotent (IF NOT EXISTS everywhere) — safe to re-run. Fresh volumes get
 -- these tables from db/init.sql instead; keep both in sync.
--- Apply: docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_009.sql
+-- Apply: docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_009.sql
 
 CREATE TABLE IF NOT EXISTS signals (
     symbol           TEXT        NOT NULL,

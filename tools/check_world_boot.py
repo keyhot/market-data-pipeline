@@ -11,10 +11,10 @@ the renderer script made unfetchable, and reads what the page does. The local
 server's request log is the assertion: every reload the page performs arrives
 here as a request for /world?boot_retry=N.
 
-Not a CI test — needs Chrome and a running API, like scripts/smoke_test.sh.
+Not a CI test — needs Chrome and a running API, like ops/smoke_test.sh.
 
-    python scripts/check_world_boot.py            # all cases
-    python scripts/check_world_boot.py block      # one case
+    python tools/check_world_boot.py              # all cases
+    python tools/check_world_boot.py block        # one case
 
 Cases:
   block      renderer 503s          -> 5 retries, then stops (the KI-045 shape)

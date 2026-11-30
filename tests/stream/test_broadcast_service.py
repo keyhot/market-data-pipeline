@@ -454,7 +454,7 @@ def _read_status():
 
 def test_run_publishes_its_status_every_tick_for_the_alerter():
     """An ERROR line is the channel that read green for six days; the alerter
-    (scripts/ops_alert.py) reads this file instead."""
+    (ops/ops_alert.py) reads this file instead."""
 
     def refuse(actions, state, now):
         # `_transition_live` is what counts refusals in production; stand in

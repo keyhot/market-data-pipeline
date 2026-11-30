@@ -328,7 +328,7 @@ def test_a_matte_volume_takes_no_lamp_band_even_after_a_mood_change():
     """`matte` drops the lit rung, and SURVIVES `repaint`.
 
     Measured before it was believed (vault `Docs/character-redesign.md`,
-    increment 9; re-runnable as `scripts/measure_lit_band.py`). `shade` mixes
+    increment 9; re-runnable as `tools/measure_lit_band.py`). `shade` mixes
     toward `LIGHT.warmth` by an ABSOLUTE 0.3 for the lit rung, so every cool
     volume's lit band lands within 5 degrees of the lamp's own hue (34 deg):
     the sweater drifts 180, the jeans 169, the shoes 164. Predicted and then

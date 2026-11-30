@@ -1,7 +1,7 @@
 -- C1 · the liquidations recorder: adds Kraken Futures as a venue.
 -- Idempotent — safe to re-run. Fresh volumes get this from db/init.sql;
 -- keep both in sync. Apply:
---   docker compose exec -T postgres psql -U market_data -d market_data < scripts/migrate_018.sql
+--   docker compose exec -T postgres psql -U market_data -d market_data < db/migrations/migrate_018.sql
 --
 -- Kraken's public trade-history REST endpoint has no stable cross-poll
 -- trade_id (it counts down within each 100-row window — see

@@ -17,6 +17,12 @@ will run `python -m stream.<x>` once the owner edits them. Until then the old
 paths below are one-file shims (SHIMS), pinned here to run the same `main()`;
 they go in P11. The new module forms are pinned too (MODULE_ENTRYPOINTS).
 
+Restructure P5: the ops group lives under ops/. `ops-alert.service` will run
+`python ops/ops_alert.py` and the 03:10 cron line `ops/backup_postgres.sh` once the
+owner edits them; until then `scripts/ops_alert.py` (a Python shim, in SHIMS) and
+`scripts/backup_postgres.sh` (a shell shim, in SHELL_SHIMS) run the same code. Both
+go in P11.
+
 Never `--help` the watchdog, director or broadcast service here: the watchdog has
 no argparse, so any argv would start its real OBS loop. They get the import probe.
 """
@@ -34,6 +40,7 @@ REPO = Path(__file__).resolve().parents[2]
 # script path (the units' WorkingDirectory is the repo root) -> who runs it
 LIVE_PY_ENTRYPOINTS = {
     "scripts/ops_alert.py": "ops-alert.service, fired by ops-alert.timer every 5 min",
+    "ops/ops_alert.py": "ops-alert.service after the owner's edit (P11)",
     "scripts/music_bed.py": "stream-music.service",
     "scripts/stream_watchdog.py": "stream-watchdog.service",
     "director/service.py": "stream-director.service",
@@ -42,6 +49,7 @@ LIVE_PY_ENTRYPOINTS = {
 }
 LIVE_SHELL_ENTRYPOINTS = {
     "scripts/backup_postgres.sh": "host cron 03:10 (BACKUP_TRIGGER=cron)",
+    "ops/backup_postgres.sh": "host cron 03:10 after the owner's edit (P11)",
 }
 # Documented in CLAUDE.md / the streaming-ops skill; run by hand, not by a unit.
 HAND_RUN_PY_ENTRYPOINTS = (
@@ -53,6 +61,7 @@ HAND_RUN_PY_ENTRYPOINTS = (
 # Safe to run with --help: argparse is built and parsed before any I/O.
 HELP_SAFE = (
     "scripts/ops_alert.py",
+    "ops/ops_alert.py",
     "scripts/music_bed.py",
     "scripts/stream_ctl.py",
     "scripts/soak_report.py",
@@ -61,12 +70,16 @@ HELP_SAFE = (
 # Old live paths that became one-file shims over the stream group (P3; removed in
 # P11, after the owner edits the units): old path -> the module that now holds it.
 SHIMS = {
+    "scripts/ops_alert.py": "ops.ops_alert",
     "scripts/stream_watchdog.py": "stream.watchdog",
     "scripts/stream_ctl.py": "stream.obs.control",
     "scripts/music_bed.py": "stream.music.bed",
     "director/service.py": "stream.director.service",
     "broadcast/service.py": "stream.broadcast.service",
 }
+# The one shell shim (P5): old path -> the script it execs. Removed in P11, after the
+# owner edits the crontab.
+SHELL_SHIMS = {"scripts/backup_postgres.sh": "ops/backup_postgres.sh"}
 # What the stream units run after the owner's edit (`python -m <package>`, run from
 # the repo root, which is the units' WorkingDirectory).
 MODULE_ENTRYPOINTS = {
@@ -234,8 +247,9 @@ runpy.run_path({script!r}, run_name="__main__")
         ("scripts/music_bed.py", "stream.music.bed", 0),
         # `raise SystemExit(main())`: main's return value is the exit status.
         ("scripts/measure_chair.py", "tools.measure_chair", 3),
-        # P3 shims: `sys.exit(main())`, so the unit sees the real exit code (the
+        # Shims (P3, P5): `sys.exit(main())`, so the unit sees the real exit code (the
         # director and the broadcast manager exit 2 to make systemd restart them).
+        ("scripts/ops_alert.py", "ops.ops_alert", 3),
         ("scripts/stream_ctl.py", "stream.obs.control", 3),
         ("director/service.py", "stream.director.service", 3),
         ("broadcast/service.py", "stream.broadcast.service", 3),
@@ -259,7 +273,7 @@ def test_running_the_wrapper_as_a_script_calls_main_with_its_exit_status(
     assert result.returncode == exit_code, result.stderr
 
 
-@pytest.mark.parametrize("script", sorted(SHIMS))
+@pytest.mark.parametrize("script", sorted({*SHIMS, *SHELL_SHIMS}))
 def test_a_shim_says_who_it_waits_for_and_when_it_goes(script):
     source = (REPO / script).read_text()
     assert "removed in P11" in source, f"{script}: say when the shim goes"
@@ -410,3 +424,73 @@ def test_a_disabled_service_started_through_its_package_exits_clean_without_io(
     )
     assert result.returncode == 0, result.stderr
     assert "disabled" in result.stdout.lower(), result.stdout + result.stderr
+
+
+# The cron path (P5). Cron runs `cd <repo> && sg docker -c 'BACKUP_TRIGGER=cron
+# <repo>/scripts/backup_postgres.sh'`: the file itself (shebang, +x), with an absolute
+# path. The shim must hand the real script a $0 whose `dirname/..` is the repo root,
+# or its `cd` and the relative `backups/` and `ops/backup_prune.py` land elsewhere.
+# SAFETY: a copy of the layout under tmp_path and a fake `docker` first on PATH (it
+# records its argv and cwd and answers pg_dump / pg_restore); the real docker, Postgres
+# and the repo's own backups/ are never reached.
+_FAKE_DOCKER = """#!/usr/bin/env bash
+echo "docker $* [cwd=$PWD]" >> "$FAKE_DOCKER_LOG"
+case "$*" in
+  *pg_dump*) printf 'PGDMP'; head -c 4096 /dev/zero; exit 0 ;;
+  *pg_restore*) cat > /dev/null; echo "; 1; 1259 16384 TABLE public t"; exit 0 ;;
+esac
+echo "fake docker: unexpected call: $*" >&2
+exit 99
+"""
+
+
+@pytest.mark.parametrize(
+    "entry", ["scripts/backup_postgres.sh", "ops/backup_postgres.sh"]
+)
+def test_the_cron_path_runs_the_backup_from_any_cwd(entry, tmp_path):
+    import json
+    import shutil
+
+    repo = tmp_path / "repo"
+    layout = (
+        "scripts/backup_postgres.sh",
+        "ops/backup_postgres.sh",
+        "ops/backup_prune.py",
+    )
+    for rel in layout:
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / rel, repo / rel)  # copy2 keeps the +x bit
+    (repo / "docker-compose.yml").write_text("services: {}\n")
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    fake = fakebin / "docker"
+    fake.write_text(_FAKE_DOCKER)
+    fake.chmod(0o755)
+    log = tmp_path / "docker.log"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    result = subprocess.run(
+        [str(repo / entry)],  # the file itself, as cron runs it
+        cwd=elsewhere,
+        env={
+            **os.environ,
+            "PATH": f"{fakebin}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_DOCKER_LOG": str(log),
+            "BACKUP_TRIGGER": "cron",
+            "DOCKER_HOST": "unix:///nonexistent",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text().splitlines()
+    assert any("pg_dump" in c for c in calls) and any("pg_restore" in c for c in calls)
+    # the fake ran, in the repo root, whichever cwd cron started in
+    assert all(f"[cwd={repo.resolve()}]" in c for c in calls), calls
+    status = json.loads((repo / "backups" / "last_status.json").read_text())
+    assert status["ok"] is True and status["trigger"] == "cron", status
+    assert len(list((repo / "backups").glob("market_data_*.dump"))) == 1
+    assert not (elsewhere / "backups").exists()

@@ -1,4 +1,5 @@
-"""The migration ledger (KI-091): which `scripts/migrate_NNN.sql` a database has.
+"""The migration ledger (KI-091): which `db/migrations/migrate_NNN.sql` files a
+database has.
 
 RECORDING ONLY. Nothing here applies DDL and nothing here writes: a runner
 that applied migrations would be a tool for writing to whatever database it
@@ -34,7 +35,8 @@ import storage.db as db
 
 logger = logging.getLogger(__name__)
 
-SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+# P7 swaps this local anchor for core.paths.MIGRATIONS_DIR (restructure design 3a).
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "db" / "migrations"
 _MIGRATION_FILE = re.compile(r"migrate_([0-9]+)\.sql")
 
 
@@ -45,9 +47,9 @@ def _version_key(version: str) -> tuple[int, str]:
     return (-1, version)
 
 
-def on_disk_versions(scripts_dir: Path | None = None) -> list[str]:
-    """The versions of the `migrate_NNN.sql` files in `scripts_dir`, in order."""
-    directory = SCRIPTS_DIR if scripts_dir is None else Path(scripts_dir)
+def on_disk_versions(migrations_dir: Path | None = None) -> list[str]:
+    """The versions of the `migrate_NNN.sql` files in `migrations_dir`, in order."""
+    directory = MIGRATIONS_DIR if migrations_dir is None else Path(migrations_dir)
     if not directory.is_dir():
         return []
     versions = {
@@ -95,7 +97,7 @@ def _names(versions: Iterable[str]) -> str:
     return ", ".join(f"migrate_{version}" for version in versions)
 
 
-def check_migration_ledger(scripts_dir: Path | None = None) -> list[str]:
+def check_migration_ledger(migrations_dir: Path | None = None) -> list[str]:
     """Log what the ledger says about the database in DATABASE_URL; return it.
 
     Silent when every migration file on disk is recorded. One warning naming
@@ -109,12 +111,12 @@ def check_migration_ledger(scripts_dir: Path | None = None) -> list[str]:
     if not url:
         return []
     try:
-        on_disk = on_disk_versions(scripts_dir)
+        on_disk = on_disk_versions(migrations_dir)
         applied = read_applied_versions(url)
         if applied is None:
             problems = [
                 "migration ledger: the schema_migrations table does not exist "
-                "in this database, so which scripts/migrate_*.sql have run "
+                "in this database, so which db/migrations/migrate_*.sql have run "
                 "here is unrecorded (KI-091); the ledger has not been created. "
                 f"On disk: {_names(on_disk) or 'none'}"
             ]

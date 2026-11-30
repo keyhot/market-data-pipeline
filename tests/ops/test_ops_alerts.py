@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from alerts.rules import (
+from ops.alerts.rules import (
     GAP_AFTER,
     Check,
     check_backup,

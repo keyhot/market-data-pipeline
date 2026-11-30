@@ -81,7 +81,7 @@ CREATE INDEX idx_signals_unresolved ON signals (symbol, signal_timestamp)
 -- symbol running") — the PK above and idx_signals_unresolved both lead with
 -- symbol, so neither helps that query, and without this it is a sequential
 -- scan on an endpoint (/health) the stream watchdog polls under a 5s budget
--- (KI-024). See scripts/migrate_016.sql for the note on existing volumes.
+-- (KI-024). See db/migrations/migrate_016.sql for the note on existing volumes.
 CREATE INDEX idx_signals_signal_timestamp ON signals (signal_timestamp DESC);
 
 -- The Living World's memory (Sprint 9): append-only — application code has
@@ -110,7 +110,7 @@ CREATE UNIQUE INDEX uq_world_events_natural
 -- read-only, so a dev session that reaches production through an SSH tunnel
 -- cannot write to the append-only world_events. Seeded 'dev' because the safe
 -- default is the one that is not the world's memory — production is stamped
--- explicitly. Kept in sync with scripts/migrate_014.sql.
+-- explicitly. Kept in sync with db/migrations/migrate_014.sql.
 CREATE TABLE deployment_identity (
     singleton  BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     role       TEXT NOT NULL CHECK (role IN ('dev', 'prod')),
@@ -123,7 +123,7 @@ INSERT INTO deployment_identity (singleton, role) VALUES (TRUE, 'dev');
 -- place: this is current state, not history. Deliberately NOT a world_event —
 -- a track change every ~90s would flood the append-only log that salience,
 -- mood and scene choice are computed from. Keep in sync with
--- scripts/migrate_015.sql.
+-- db/migrations/migrate_015.sql.
 CREATE TABLE IF NOT EXISTS music_now_playing (
     id                smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     track_file        text        NOT NULL,
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS music_now_playing (
 
 -- C1 · the liquidations recorder. Append-only by convention: no venue serves
 -- free liquidation history, so a lost row is lost for good. Keep in sync with
--- scripts/migrate_017.sql and scripts/migrate_018.sql (which carry the full
+-- db/migrations/migrate_017.sql and db/migrations/migrate_018.sql (which carry the full
 -- commentary).
 CREATE TABLE IF NOT EXISTS liquidations (
     id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS liquidations (
 -- with the same (instId, ts, side, bkPx, sz), so the second copy is dropped.
 -- Restricted to NULL venue_trade_id (every venue but Kraken): a cascade can
 -- produce several distinct real Kraken fills sharing this whole tuple, so
--- this key alone would silently drop them (see scripts/migrate_018.sql).
+-- this key alone would silently drop them (see db/migrations/migrate_018.sql).
 CREATE UNIQUE INDEX IF NOT EXISTS uq_liquidations_natural
     ON liquidations (venue, symbol, event_ts, side, price, size)
     WHERE venue_trade_id IS NULL;
@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS liquidation_coverage (
     PRIMARY KEY (venue, minute)
 );
 
--- K2 (scripts/migrate_018.sql): a compact per-minute aggregate of ALL
+-- K2 (db/migrations/migrate_018.sql): a compact per-minute aggregate of ALL
 -- Kraken trade prints, so R3-b can check whether a 1m candle's wick was a
 -- real tradeable print with real size, not just whether it was flagged a
 -- liquidation.
@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS liquidation_coverage_kraken (
     PRIMARY KEY (symbol, minute)
 );
 
--- F10 (scripts/migrate_019.sql): the Kraken recorder's folded-uid set, one row
+-- F10 (db/migrations/migrate_019.sql): the Kraken recorder's folded-uid set, one row
 -- per symbol, written in the same transaction as the kraken_trade_minutes
 -- upsert it describes and loaded before the first poll after a restart, so the
 -- additive upsert does not count the previous process's trades twice.
@@ -223,7 +223,7 @@ CREATE TABLE IF NOT EXISTS kraken_fold_state (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- KI-091: the migration ledger. Which scripts/migrate_NNN.sql a database has,
+-- KI-091: the migration ledger. Which db/migrations/migrate_NNN.sql a database has,
 -- RECORDING ONLY: nothing applies a migration, and the app only reads this
 -- (storage/migrations.py logs a warning at startup for any migrate_NNN.sql on
 -- disk that is not recorded here, or when this table is absent). This file
