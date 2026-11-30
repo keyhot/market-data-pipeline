@@ -1,27 +1,18 @@
-"""Watchdog state machine — pure tick() function, no OBS, no clock, no DB."""
+"""Watchdog state machine — pure tick() function, no OBS, no clock, no DB.
 
-import itertools
-import json
-import logging
-import signal
-import tempfile
+Restructure P4 split the old test_stream_watchdog.py by the module under test: this
+file holds the decision loop (`stream/watchdog/tick.py`, `config.py`) and the
+tests of the runner wiring that sit with the seed-state ones.
+"""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from _watchdog_fakes import _ROOM_ON_AIR, CFG, _actions_of, _blank_probe
 
-from stream.watchdog import (
-    WatchdogConfig,
-    WatchdogState,
-    probe_content,
-    seed_state,
-    tick,
-)
-
-CFG = WatchdogConfig()
-
-
-def _actions_of(actions, kind):
-    return [a for a in actions if a[0] == kind]
+from stream.obs.scene import SCENE_CHART, SCENE_STANDBY
+from stream.watchdog.config import WatchdogConfig, WatchdogState, seed_state
+from stream.watchdog.tick import note_relaunch_result, tick
 
 
 def test_obs_down_records_drop_and_relaunches():
@@ -192,9 +183,6 @@ def test_cold_start_not_streaming_starts_stream():
 
 # --- B10: standby card instead of a frozen frame ---
 
-from stream.obs.scene import SCENE_CHART, SCENE_STANDBY  # noqa: E402
-
-
 def _switches(actions):
     return [a for a in actions if a[0] == "switch_scene"]
 
@@ -253,13 +241,6 @@ def test_unreachable_obs_asks_for_no_scene_switch():
 
 # --- KI-015: a relaunch that produces no OBS must be noticed ---
 
-from stream.watchdog import (  # noqa: E402
-    clear_wedged_obs,
-    note_relaunch_result,
-    relaunch_obs,
-)
-
-
 def test_successful_relaunch_clears_the_failure_streak():
     state = WatchdogState(failed_relaunches=2)
     assert note_relaunch_result(state, True, WatchdogConfig()) == []
@@ -281,349 +262,6 @@ def test_repeated_failed_relaunches_escalate_exactly_once():
          {"reason": "obs_relaunch_failing", "attempts": 3}),
     ]
     assert note_relaunch_result(state, False, config) == []   # 4, no repeat
-
-
-@pytest.mark.parametrize("verify_s,make_answers,expected", [
-    # The whole bug: Popen returning is not evidence OBS started.
-    pytest.param(
-        3, lambda: itertools.repeat({"reachable": False}), False,
-        id="relaunch_reports_failure_when_obs_never_answers",
-    ),
-    pytest.param(
-        10, lambda: iter([{"reachable": False}, {"reachable": True}]), True,
-        id="relaunch_reports_success_once_obs_answers",
-    ),
-])
-def test_relaunch_obs_verification(verify_s, make_answers, expected):
-    launched, it = [], make_answers()
-    ok = relaunch_obs(
-        WatchdogConfig(relaunch_verify_seconds=verify_s, relaunch_poll_seconds=1),
-        launch=launched.append, probe=lambda: next(it),
-        sleep=lambda _s: None, clear=lambda config, **kw: 0,
-    )
-    assert ok is expected
-    assert launched, "it should still have attempted the launch"
-
-
-def test_relaunch_clears_a_wedged_obs_before_launching():
-    """A previous OBS that is running but not answering makes every relaunch a
-    no-op — OBS refuses to start a second instance. Clearing has to happen
-    before the launch, not after."""
-    order = []
-    relaunch_obs(
-        WatchdogConfig(relaunch_verify_seconds=1, relaunch_poll_seconds=1),
-        launch=lambda cmd: order.append("launch"),
-        probe=lambda: {"reachable": True},
-        sleep=lambda _s: None,
-        clear=lambda config, **kw: order.append("clear") or 1,
-    )
-    assert order[:2] == ["clear", "launch"]
-
-
-def test_clear_wedged_obs_terminates_only_what_is_there():
-    killed = []
-    assert clear_wedged_obs(
-        WatchdogConfig(), list_procs=lambda: [], kill=_recorder(killed)
-    ) == 0
-    assert killed == []
-    # gone after the first poll
-    procs = iter([[(4242, "Sl"), (4243, "Sl")], []])
-    assert clear_wedged_obs(
-        WatchdogConfig(),
-        list_procs=lambda: next(procs, []),
-        kill=_recorder(killed),
-        sleep=lambda _s: None,
-    ) == 2
-    assert [pid for pid, _sig in killed] == [4242, 4243]
-
-
-# --- KI-017: the relaunched OBS inherits an environment with no display ---
-
-from stream.watchdog import (  # noqa: E402
-    DISPLAY_VARS,
-    _launch_obs,
-    desktop_env,
-    live_obs_pids,
-    parse_manager_environment,
-)
-
-
-@pytest.mark.parametrize("base,session", [
-    # KI-017: user service starts before WAYLAND_DISPLAY/DISPLAY/XAUTHORITY are
-    # exported, so Popen gave OBS no display (Qt failed, 266 silent attempts).
-    pytest.param(
-        {"HOME": "/home/keyhot", "XDG_RUNTIME_DIR": "/run/user/1000"},
-        {
-            "WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0",
-            "XAUTHORITY": "/run/user/1000/.mutter-Xwaylandauth.XZXKT3",
-        },
-        id="desktop_env_supplies_the_session_display",
-    ),
-    pytest.param(
-        {"DISPLAY": ":0", "HOME": "/home/keyhot"}, {},
-        id="desktop_env_keeps_inherited_values_when_the_session_is_silent",
-    ),
-])
-def test_desktop_env_merges_session_display(base, session):
-    env = desktop_env(base, session)
-    assert env["DISPLAY"] == ":0"
-    assert env["HOME"] == "/home/keyhot", "must not drop the inherited env"
-    for key, val in session.items():
-        assert env[key] == val
-
-
-def test_manager_environment_unquotes_shell_quoted_values():
-    """`systemctl --user show-environment` shell-quotes values that need it —
-    this machine really does report `QT_IM_MODULES=$'wayland;ibus'`. A naive
-    split hands OBS a literally-quoted value."""
-    parsed = parse_manager_environment(
-        "WAYLAND_DISPLAY=wayland-0\n"
-        "QT_IM_MODULES=$'wayland;ibus'\n"
-        "XAUTHORITY='/run/user/1000/.mutter Xwaylandauth'\n"
-        "DISPLAY=:0\n"
-    )
-    assert parsed["WAYLAND_DISPLAY"] == "wayland-0"
-    assert parsed["QT_IM_MODULES"] == "wayland;ibus"
-    assert parsed["XAUTHORITY"] == "/run/user/1000/.mutter Xwaylandauth"
-    assert parsed["DISPLAY"] == ":0"
-
-
-def test_launch_passes_a_display_env_to_the_process():
-    """The seam that was never exercised: the whole suite passed while the real
-    launcher handed OBS an environment it could not start in."""
-    calls = {}
-
-    def fake_popen(command, **kwargs):
-        calls["command"] = command
-        calls["env"] = kwargs.get("env")
-        return object()
-
-    _launch_obs(
-        ["obs", "--startstreaming"],
-        popen=fake_popen,
-        read_manager_env=lambda: {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"},
-    )
-    assert calls["command"] == ["obs", "--startstreaming"]
-    assert calls["env"] is not None, "must not inherit the watchdog's env blindly"
-    assert calls["env"]["WAYLAND_DISPLAY"] == "wayland-0"
-
-
-def test_display_vars_cover_what_qt_needs():
-    for name in ("WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"):
-        assert name in DISPLAY_VARS
-
-
-class _DeadProcess:
-    """A launched OBS that exited immediately — KI-017's actual signature."""
-
-    def poll(self):
-        return 1
-
-    def stderr_tail(self, limit=800):
-        return 'qt.qpa.xcb: could not connect to display'
-
-
-def test_relaunch_fails_fast_and_reports_why_when_obs_exits_immediately(caplog):
-    """Waiting the full verify window for a process that is already dead turned
-    a diagnosable crash into a blind 'did not come up' — for 12 hours."""
-    slept = []
-    with caplog.at_level(logging.ERROR):
-        ok = relaunch_obs(
-            WatchdogConfig(relaunch_verify_seconds=25, relaunch_poll_seconds=1),
-            launch=lambda cmd: _DeadProcess(),
-            probe=lambda: {"reachable": False},
-            sleep=slept.append,
-            clear=lambda config, **kw: 0,
-        )
-    assert ok is False
-    assert len(slept) < 5, "must not wait out the window on a dead process"
-    assert "could not connect to display" in caplog.text, (
-        "OBS's own error is the diagnosis — it must reach the journal"
-    )
-
-
-def test_live_obs_pids_skips_zombies():
-    """A zombie still matches `pgrep -x obs`, so the watchdog kept logging
-    'Clearing unresponsive OBS' at a corpse that no signal can clear."""
-    assert live_obs_pids([(844453, "Z"), (850210, "Sl")]) == [850210]
-    assert live_obs_pids([(844453, "Z+")]) == []
-
-
-def test_clear_wedged_obs_does_not_signal_a_zombie():
-    killed = []
-    procs = iter([[(844453, "Z"), (850210, "Sl")], [(844453, "Z")]])
-    cleared = clear_wedged_obs(
-        WatchdogConfig(),
-        list_procs=lambda: next(procs, []),
-        kill=_recorder(killed),
-        sleep=lambda _s: None,
-    )
-    assert [pid for pid, _sig in killed] == [850210]
-    assert cleared == 1
-
-
-# --- KI-017: launching into a still-shutting-down OBS stalls on a modal ---
-
-
-def _recorder(sink):
-    return lambda pid, sig: sink.append((pid, sig))
-
-
-def test_clear_waits_for_the_old_obs_to_actually_exit():
-    """OBS's single-instance check is a MODAL DIALOG ('OBS is already
-    running… Launch Anyway / Cancel'), not an instant exit. SIGTERM then
-    launching immediately races the old instance's shutdown, and the new one
-    stops dead waiting for a human — on an unattended 24/7 stream, forever."""
-    killed, slept = [], []
-    # alive, alive, then finally gone
-    procs = iter([[(4242, "Sl")], [(4242, "Sl")], [(4242, "Sl")], []])
-    cleared = clear_wedged_obs(
-        WatchdogConfig(obs_terminate_grace_seconds=10, obs_terminate_poll_seconds=1),
-        list_procs=lambda: next(procs, []),
-        kill=_recorder(killed),
-        sleep=slept.append,
-    )
-    assert cleared == 1
-    assert slept, "must poll until the process is really gone"
-    assert [sig for _pid, sig in killed] == [signal.SIGTERM]
-
-
-def test_launch_clears_the_crash_sentinel_first(tmp_path):
-    """OBS writes `.sentinel` at startup and removes it on a CLEAN exit. Left
-    behind, the next launch shows a modal 'OBS Studio Crash Detected — Run in
-    Safe Mode?' and waits for a human. Safe Mode disables WebSockets, so even
-    the wrong answer removes the control plane entirely.
-
-    Every unclean exit leaves it: the SIGKILL escalation above, a host reboot,
-    and the soak's deliberate kill-OBS recovery drill. Without this the
-    watchdog can never bring OBS back from the exact failure it exists for."""
-    sentinel = tmp_path / ".sentinel"
-    sentinel.mkdir()
-    (sentinel / "run_ec84d699-2c48-4c0a-bfdd-9b35f467d3fb").write_text("")
-    (sentinel / "run_867edf19-0d00-4085-924c-b9bcf70642b9").write_text("")
-    order = []
-
-    def fake_popen(command, **kwargs):
-        order.append("launch")
-        return object()
-
-    _launch_obs(
-        ["obs"],
-        popen=fake_popen,
-        read_manager_env=lambda: {"WAYLAND_DISPLAY": "wayland-0"},
-        sentinel_path=str(sentinel),
-    )
-    assert list(sentinel.glob("run_*")) == [], (
-        "stale run markers are what trigger the crash prompt"
-    )
-    assert sentinel.is_dir(), "OBS owns the directory — only its markers go"
-    assert order == ["launch"]
-
-
-def test_launch_leaves_unknown_files_in_the_sentinel_dir_alone(tmp_path):
-    """Only OBS's own run markers are ours to remove."""
-    sentinel = tmp_path / ".sentinel"
-    sentinel.mkdir()
-    (sentinel / "run_abc").write_text("")
-    (sentinel / "something-else").write_text("keep me")
-    _launch_obs(
-        ["obs"],
-        popen=lambda command, **kw: object(),
-        read_manager_env=lambda: {"WAYLAND_DISPLAY": "wayland-0"},
-        sentinel_path=str(sentinel),
-    )
-    assert (sentinel / "something-else").exists()
-
-
-def test_launch_clears_a_plain_file_sentinel(tmp_path):
-    """Older OBS layouts use a single file rather than a directory."""
-    sentinel = tmp_path / ".sentinel"
-    sentinel.write_text("")
-    _launch_obs(
-        ["obs"],
-        popen=lambda command, **kw: object(),
-        read_manager_env=lambda: {"WAYLAND_DISPLAY": "wayland-0"},
-        sentinel_path=str(sentinel),
-    )
-    assert not sentinel.exists()
-
-
-def test_launch_survives_a_missing_sentinel(monkeypatch, tmp_path, caplog):
-    """A clean previous exit leaves no sentinel — that is the normal case, and
-    OBS must still be launched. Surviving the missing file is not the property:
-    a launcher that gave up when there was nothing to clear would "survive" it
-    too, so this asserts the launch happened. It also asserts the clear was
-    attempted (a launcher that skipped the call reads green) and that the
-    missing file took the quiet path: `clear_crash_sentinel` returns False
-    both there and when it hits a real error, so only the absence of a
-    warning (the real error logs "Could not clear...") tells them apart."""
-    from stream import watchdog as wd
-
-    # _launch_obs keeps OBS's stderr in a temp file; keep it out of /tmp.
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    absent = tmp_path / "absent"
-    process = object()
-    popen_calls = []
-
-    def fake_popen(command, **kwargs):
-        popen_calls.append(command)
-        return process
-
-    # `_launch_obs` looks the function up in the module at call time, so wrap
-    # the real one there and record what it was asked and what it answered.
-    clear_calls = []
-    real_clear = wd.clear_crash_sentinel
-
-    def spy_clear(path):
-        result = real_clear(path)
-        clear_calls.append((path, result))
-        return result
-
-    monkeypatch.setattr(wd, "clear_crash_sentinel", spy_clear)
-
-    with caplog.at_level(logging.WARNING, logger=wd.logger.name):
-        launched = _launch_obs(
-            ["obs", "--startstreaming"],
-            popen=fake_popen,
-            read_manager_env=lambda: {"WAYLAND_DISPLAY": "wayland-0"},
-            sentinel_path=str(absent),
-        )
-    assert popen_calls == [["obs", "--startstreaming"]], (
-        "OBS is launched once, with the command, though there was no sentinel"
-    )
-    assert launched.process is process, "the caller gets a handle on that process"
-    assert clear_calls == [(str(absent), False)], (
-        "the launch asked for the missing sentinel to be cleared, once, and "
-        "was told there was nothing to clear"
-    )
-    warned = [r.getMessage() for r in caplog.records if r.name == wd.logger.name]
-    assert warned == [], (
-        f"a missing sentinel is the normal case, not an error to warn about: {warned}"
-    )
-
-
-def test_obs_command_suppresses_startup_dialogs():
-    """Any modal on the startup path is a permanent stall for an unattended
-    stream, not a slow start."""
-    assert "--disable-missing-files-check" in WatchdogConfig().obs_command
-    assert "--safe-mode" not in WatchdogConfig().obs_command, (
-        "safe mode disables the websocket the whole control plane needs"
-    )
-
-
-def test_clear_escalates_to_sigkill_when_obs_ignores_sigterm():
-    """A wedged OBS is exactly the case this function exists for, and a wedged
-    process is the one most likely to ignore SIGTERM. Without escalation the
-    launch proceeds into the modal dialog anyway."""
-    killed = []
-    cleared = clear_wedged_obs(
-        WatchdogConfig(obs_terminate_grace_seconds=3, obs_terminate_poll_seconds=1),
-        list_procs=lambda: [(4242, "Sl")],  # never dies
-        kill=_recorder(killed),
-        sleep=lambda _s: None,
-    )
-    assert cleared == 1
-    assert (4242, signal.SIGKILL) in killed, "SIGKILL cannot be ignored"
 
 
 # --- KI-021: the RTMP reconnect nothing could see -------------------------
@@ -814,69 +452,6 @@ def test_reconnects_are_counted_next_to_uptime_and_cost_no_downtime():
     assert report["uptime_pct"] == 100.0  # honest: 100% up, AND 3 reconnects
 
 
-# --- KI-024: /health answers 200 during a Postgres outage -----------------
-
-class _FakeResp:
-    """Enough of an http response to stand in for urlopen's context manager."""
-
-    def __init__(self, body, status=200):
-        self._body, self.status = body, status
-
-    def read(self):
-        return json.dumps(self._body).encode()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _opener_returning(body, status=200):
-    return lambda url, timeout=None: _FakeResp(body, status)
-
-
-def test_content_probe_fails_when_postgres_is_down_despite_http_200():
-    # THE trap. `/health` hardcodes `status: 200` in its body and FastAPI
-    # returns HTTP 200 — during the exact 12h outage KI-024 describes. A probe
-    # that checked the status code would have passed all the way through it, so
-    # the body is the check.
-    body = {
-        "status": 200,
-        "message": "API is healthy",
-        "data": {"scheduler": {}, "postgres": {"enabled": True, "connected": False}},
-    }
-    result = probe_content(CFG, opener=_opener_returning(body))
-    assert result["content_ok"] is False
-    assert "connected=False" in result["content_detail"]
-
-
-def test_content_probe_rejects_unmeasured_postgres():
-    # connected=None means writes are disabled — for a stream whose world log
-    # IS the show, that is not healthy either, and it must not read as healthy
-    # just because the key is present.
-    body = {"data": {"postgres": {"enabled": False, "connected": None}}}
-    assert probe_content(CFG, opener=_opener_returning(body))["content_ok"] is False
-
-
-def test_content_probe_passes_on_a_genuinely_healthy_stack():
-    body = {"data": {"postgres": {"enabled": True, "connected": True}}}
-    # KI-046 added a renderer verdict to the same response, but only for a
-    # named shard. `CFG` names none, so the probe says nothing about the room —
-    # and an API that reports no `renderer` block at all (an older build) is not
-    # evidence of a blank one either.
-    assert probe_content(CFG, opener=_opener_returning(body)) == {"content_ok": True}
-
-
-def test_content_probe_reports_unreachable_rather_than_raising():
-    def refuse(url, timeout=None):
-        raise OSError("[Errno 111] Connection refused")
-
-    result = probe_content(CFG, opener=refuse)
-    assert result["content_ok"] is False
-    assert "Connection refused" in result["content_detail"]
-
-
 def test_a_reconnect_reacts_more_quietly_than_the_stream_going_down():
     """Severity orders the log; the TIER is what the room and the rail react
     to, and the two are allowed to disagree. On the stream family's shared cuts
@@ -982,7 +557,7 @@ def test_an_unreachable_obs_at_startup_is_still_a_drop():
 def test_main_runner_source_wiring(needle):
     import inspect
 
-    from stream.watchdog import main
+    from stream.watchdog.__main__ import main
 
     assert needle in inspect.getsource(main)
 
@@ -1028,9 +603,6 @@ def test_an_unreadable_program_scene_seeds_no_hand_back():
 
 # --- KI-046: a room that is not on screen is dark air ---
 
-# KI-082: the renderer rule only has an opinion while the room is on program,
-# so every probe below that expects a verdict says where the program is.
-_ROOM_ON_AIR = {"program_scene": "world-focus"}
 #
 # `tick` returns `(state, actions)`. The brief's blocks called it bare and
 # indexed `a[0]` over that 2-tuple, which is a TypeError on the `WatchdogState`
@@ -1083,112 +655,6 @@ def test_a_blank_renderer_is_not_a_degraded_notice():
     A room that is not on screen is dark air, and must cost uptime."""
     from world.state import STREAM_DEGRADED_REASONS
     assert "renderer_blank" not in STREAM_DEGRADED_REASONS
-
-
-class _FakeResponse:
-    def __init__(self, payload):
-        self._payload = payload
-        self.status = 200
-    def read(self):
-        import json
-        return json.dumps(self._payload).encode()
-    def __enter__(self):
-        return self
-    def __exit__(self, *exc):
-        return False
-
-
-def _health(pages, healthy=True):
-    return {"data": {"postgres": {"connected": True},
-                     "renderer": {"healthy": healthy, "detail": "x", "pages": pages}}}
-
-
-def test_the_probe_judges_the_named_shard_and_ignores_a_dev_tab():
-    config = WatchdogConfig(renderer_host="127.0.0.5:8000")
-    payload = _health(
-        {"localhost:8000": {"healthy": True, "age_seconds": 1.0, "frozen": False},
-         "127.0.0.5:8000": {"healthy": False, "age_seconds": 90.0, "frozen": False}},
-        healthy=False,
-    )
-    probe = probe_content(config, opener=lambda *a, **k: _FakeResponse(payload))
-    assert probe["renderer_ok"] is False
-
-
-def test_a_dead_dev_tab_does_not_condemn_a_live_on_air_page():
-    config = WatchdogConfig(renderer_host="127.0.0.5:8000")
-    payload = _health(
-        {"localhost:8000": {"healthy": False, "age_seconds": 600.0, "frozen": True},
-         "127.0.0.5:8000": {"healthy": True, "age_seconds": 2.0, "frozen": False}},
-        healthy=False,
-    )
-    probe = probe_content(config, opener=lambda *a, **k: _FakeResponse(payload))
-    assert probe["renderer_ok"] is True
-
-
-def test_a_shard_that_never_posted_is_a_dead_renderer_not_an_unknown():
-    """The literal KI-046 signature. `world.html` registers the heartbeat's
-    setInterval *after* PixiJS boots, so a room that failed to initialise never
-    posts a first beat and never appears in `pages` at all. Reading the
-    fleet-wide `healthy` here (as an earlier draft did) would let a developer
-    tab on localhost vouch for a shard that has never drawn a frame — blind to
-    exactly the bug this rule exists for."""
-    config = WatchdogConfig(renderer_host="127.0.0.4:8000")
-    payload = _health({"localhost:8000": {"healthy": True, "age_seconds": 1.0,
-                                          "frozen": False}}, healthy=True)
-    probe = probe_content(config, opener=lambda *a, **k: _FakeResponse(payload))
-    assert probe["renderer_ok"] is False
-    assert "127.0.0.4:8000" in probe["renderer_detail"]
-
-
-def test_with_no_host_configured_the_probe_offers_no_verdict_at_all():
-    """`renderer_host=None` is the state every deployment is in until an
-    operator names the on-air shard, and in it this rule must record NOTHING.
-    That is only true if the probe declines to answer: `/health`'s fleet-wide
-    `healthy` is documented as advisory, and anything the probe puts in
-    `renderer_ok` is not advisory — `_check_renderer` records on it."""
-    config = WatchdogConfig()
-    payload = _health({"127.0.0.4:8000": {"healthy": True, "age_seconds": 2.0,
-                                          "frozen": False}}, healthy=True)
-    probe = probe_content(config, opener=lambda *a, **k: _FakeResponse(payload))
-    assert "renderer_ok" not in probe
-
-
-def test_a_closed_dev_tab_cannot_manufacture_an_outage_on_an_unconfigured_box():
-    """The reason the unconfigured path may not speak. `renderer_status` folds
-    every page that ever posted a beat with `all()`: a tab opened on
-    localhost:8000 that beats once and closes goes stale at 45s and is not
-    pruned until 600s, so the fleet verdict reads false for ~9 minutes while
-    every on-air shard is fine. Recording that would put a `renderer_blank` row
-    in an append-only log on a healthy stream — the KI-038 class of bug, and the
-    exact thing WATCHDOG_RENDERER_HOST exists to prevent."""
-    config = WatchdogConfig(renderer_failures_before_drop=1)
-    payload = _health(
-        {"localhost:8000": {"healthy": False, "age_seconds": 300.0, "frozen": False},
-         "127.0.0.4:8000": {"healthy": True, "age_seconds": 2.0, "frozen": False}},
-        healthy=False,
-    )
-    probe = probe_content(config, opener=lambda *a, **k: _FakeResponse(payload))
-    assert "renderer_ok" not in probe
-
-    state = WatchdogState(streaming=True)
-    _s, actions = tick(
-        {"reachable": True, "streaming": True, "dropped_ratio": 0.0, **probe},
-        state, config, now=100.0,
-    )
-    assert _actions_of(actions, "record") == []
-    assert state.renderer_ok is True and state.renderer_failures == 0
-
-
-def test_an_unreadable_health_endpoint_returns_no_renderer_verdict_at_all():
-    """A content outage is already recorded as one. Reporting it as a renderer
-    fault too would double-count the same darkness — and claiming the renderer
-    is *fine* would be worse still (see the next test)."""
-    def _boom(*a, **k):
-        raise OSError("connection refused")
-
-    probe = probe_content(WatchdogConfig(renderer_host="127.0.0.4:8000"), opener=_boom)
-    assert probe["content_ok"] is False
-    assert "renderer_ok" not in probe
 
 
 def test_a_dead_api_does_not_forge_a_renderer_recovery():
@@ -1251,13 +717,6 @@ def test_a_healthy_renderer_on_a_fresh_watchdog_records_nothing():
 
 # --- KI-046, G5: the cheapest recovery first ---
 
-
-def _blank_probe():
-    return {"reachable": True, "streaming": True, "dropped_ratio": 0.0,
-            "content_ok": True, **_ROOM_ON_AIR,
-            "renderer_ok": False, "renderer_detail": "frozen"}
-
-
 @pytest.mark.parametrize("cfg_kw,source", [
     # Blank browser source usually recovers from reload: far cheaper than relaunching
     # OBS and costs the live stream nothing.
@@ -1300,87 +759,6 @@ def test_the_refresh_is_armed_again_by_a_recovery():
     assert ("refresh_source", "world-room") in again
 
 
-def test_execute_actions_actually_dispatches_a_refresh(monkeypatch):
-    """The seam `tick` cannot see. An action kind `execute_actions` does not
-    know falls straight through its if/elif chain and does nothing, silently —
-    a self-heal that only exists in the decision is not a self-heal."""
-    from stream import watchdog as wd
-
-    pressed = []
-    monkeypatch.setattr(wd.stream_ctl, "make_client", lambda *a, **k: "client")
-    monkeypatch.setattr(
-        wd.stream_ctl, "refresh_browser_source",
-        lambda client, name: pressed.append((client, name)),
-    )
-    wd.execute_actions([("refresh_source", "world-room")], WatchdogConfig())
-    assert pressed == [("client", "world-room")]
-
-
-def test_a_refresh_that_never_happened_does_not_burn_the_one_attempt(monkeypatch):
-    """The latch is spent by a refresh that HAPPENED. `execute_actions` swallows
-    the exception a transient obs-websocket error raises, so without this the
-    press that never occurred would still disarm the self-heal — and nothing
-    would re-arm it, because only a recovery does, and the recovery is what the
-    press was for. One flaky call would cost the whole outage its cheap fix."""
-    from stream import watchdog as wd
-
-    def boom(*a, **k):
-        raise OSError("obs-websocket went away")
-
-    monkeypatch.setattr(wd.stream_ctl, "make_client", lambda *a, **k: "client")
-    monkeypatch.setattr(wd.stream_ctl, "refresh_browser_source", boom)
-    state = WatchdogState(streaming=True, renderer_ok=False, renderer_refreshed_at=10.0)
-    wd.execute_actions([("refresh_source", "world-room")], WatchdogConfig(), state)
-    assert state.renderer_refreshed_at is None
-
-
-def test_the_next_tick_retries_a_refresh_that_failed(monkeypatch):
-    """End to end: decide, fail, retry once — and still only once at a time.
-
-    `record_stream_event` is stubbed with a spy. Unstubbed, the real `record`
-    action reached the suite's DB refusal, which `stream/obs/events.py`
-    swallows (the cooldown check fails open, the append is spooled), so a drop
-    recorded a second time by the retry left no trace the test could see."""
-    from stream import watchdog as wd
-
-    attempts = []
-    recorded = []
-
-    def flaky(client, name):
-        attempts.append(name)
-        if len(attempts) == 1:
-            raise OSError("obs-websocket went away")
-
-    monkeypatch.setattr(wd.stream_ctl, "make_client", lambda *a, **k: "client")
-    monkeypatch.setattr(wd.stream_ctl, "refresh_browser_source", flaky)
-    monkeypatch.setattr(
-        wd, "record_stream_event", lambda kind, payload: recorded.append(kind)
-    )
-
-    config = WatchdogConfig(renderer_failures_before_drop=1)
-    state = WatchdogState(streaming=True)
-    _s, actions = tick(_blank_probe(), state, config, now=10.0)
-    wd.execute_actions(actions, config, state)
-    assert attempts == ["world-room"]
-    assert recorded == ["stream_dropped"]
-
-    _s, retry = tick(_blank_probe(), state, config, now=40.0)
-    assert ("refresh_source", "world-room") in retry
-    # ... and the drop is not recorded a second time by the retry.
-    assert _actions_of(retry, "record") == []
-    wd.execute_actions(retry, config, state)
-    assert attempts == ["world-room", "world-room"]
-    assert recorded == ["stream_dropped"], (
-        "the drop was recorded again by the retry"
-    )
-
-    _s, third = tick(_blank_probe(), state, config, now=70.0)
-    assert ("refresh_source", "world-room") not in third
-    wd.execute_actions(third, config, state)
-    assert attempts == ["world-room", "world-room"]
-    assert recorded == ["stream_dropped"]
-
-
 def test_a_permanently_failing_refresh_stops_being_retried():
     """Review round: without a ceiling, a press that keeps throwing (a
     renamed source, an obs-websocket that never stops flapping) would be
@@ -1415,129 +793,6 @@ def test_a_permanently_failing_refresh_stops_being_retried():
         "capped means capped for the rest of the outage, not one more tick"
     )
     assert state.renderer_refresh_attempts == 2
-
-
-def test_end_to_end_a_permanently_failing_press_stops_hammering(
-    monkeypatch, caplog
-):
-    """The shape the review actually found, through the real dispatch seam:
-    a press that ALWAYS throws must stop being attempted rather than
-    building a new websocket client and logging an exception every 30s for
-    the whole outage.
-
-    Counted at every step the hammering has: the offers `tick` makes, the
-    presses, the clients built and the failures logged. `record_stream_event`
-    is stubbed with a spy; unstubbed, the real `record` action reached the
-    suite's DB refusal, which `stream/obs/events.py` swallows, and the
-    outage's record went unseen."""
-    from stream import watchdog as wd
-
-    attempts = []
-    clients = []
-    recorded = []
-
-    def always_fails(client, name):
-        attempts.append(name)
-        raise OSError("obs-websocket went away")
-
-    def make_client(*a, **k):
-        clients.append(1)
-        return "client"
-
-    monkeypatch.setattr(wd.stream_ctl, "make_client", make_client)
-    monkeypatch.setattr(wd.stream_ctl, "refresh_browser_source", always_fails)
-    monkeypatch.setattr(
-        wd, "record_stream_event", lambda kind, payload: recorded.append(kind)
-    )
-
-    config = WatchdogConfig(
-        renderer_failures_before_drop=1, max_renderer_refresh_attempts=2
-    )
-    state = WatchdogState(streaming=True)
-
-    offered = []
-    with caplog.at_level(logging.ERROR, logger=wd.logger.name):
-        for now in (10.0, 40.0, 70.0, 100.0, 130.0):
-            _s, actions = tick(_blank_probe(), state, config, now=now)
-            offered.append(("refresh_source", "world-room") in actions)
-            wd.execute_actions(actions, config, state)
-
-    assert offered == [True, True, False, False, False], (
-        "the press kept being offered past max_renderer_refresh_attempts"
-    )
-    assert len(attempts) == 2, (
-        "the press kept being retried past max_renderer_refresh_attempts"
-    )
-    assert len(clients) == 2, "a websocket client was built for a press never made"
-    failures = [
-        r for r in caplog.records if r.getMessage() == "Browser source refresh failed"
-    ]
-    assert len(failures) == 2
-    # Capped is not silent: the outage itself is still recorded, once.
-    assert recorded == ["stream_dropped"]
-
-
-def _scene_spec(name, url):
-    """The real `scenes_spec()` shape — the URL lives in `settings`, not at the
-    top level. A fake that flattened it passed while the code read the wrong key
-    and warned about every healthy deployment."""
-    return [{"sources": [{"name": name, "kind": "browser_source",
-                          "settings": {"url": url, "shutdown": False}}]}]
-
-
-@pytest.mark.parametrize("has_spec,shutdown,checks", [
-    # P3: renderer_host & renderer_source must agree; moving a shard without
-    # updating both judges one page and reloads another healthy source forever.
-    pytest.param(
-        True, False,
-        [
-            ("127.0.0.4:8000", "world-room", ()),
-            ("127.0.0.9:8000", "world-room", (("127.0.0.4:8000", "127.0.0.9:8000"),)),
-        ],
-        id="a_shard_the_watchdog_watches_but_never_reloads_is_a_startup_warning",
-    ),
-    # A source name matching nothing in the scene spec reloads nothing.
-    pytest.param(
-        True, False, [("127.0.0.4:8000", "room-2", (("room-2",),))],
-        id="an_unnamed_source_is_a_warning_too",
-    ),
-    # Default is verdict-less (safe, silent); an unnoticed off guard is how
-    # KI-046 lasted two hours.
-    pytest.param(
-        False, False, [(None, None, (("WATCHDOG_RENDERER_HOST",),))],
-        id="an_unconfigured_watchdog_says_the_guard_is_off",
-    ),
-    # _BROWSER_DEFAULTS["shutdown"] in stream_scene.py must stay False: True tears
-    # the source down off-program, causing false stream_dropped renderer_blank
-    # outages spoken on air whenever dwelling away from world-focus.
-    pytest.param(
-        True, True, [("127.0.0.4:8000", "world-room", (("shutdown",),))],
-        id="a_shutdown_source_flips_the_guard_to_a_false_outage",
-    ),
-])
-def test_renderer_config_warnings_cases(has_spec, shutdown, checks):
-    from stream.watchdog import renderer_config_warnings
-
-    spec = _scene_spec("world-room", "http://127.0.0.4:8000/world") if has_spec else []
-    if shutdown:
-        spec[0]["sources"][0]["settings"]["shutdown"] = True
-    for host, source, expected in checks:
-        kw = {"renderer_host": host, "renderer_source": source} if host else {}
-        warnings = renderer_config_warnings(WatchdogConfig(**kw), spec=spec)
-        assert isinstance(warnings, list) and len(warnings) == len(expected)
-        for warning, needles in zip(warnings, expected):
-            assert all(needle in warning for needle in needles)
-
-
-def test_the_real_scene_spec_still_carries_the_room_where_the_guard_looks():
-    """Both sides of the seam again, and this one is not a fake: if the scene
-    spec ever stops naming `world-room` as a browser source with a URL, the
-    self-heal has nothing to reload and the warning above is the only thing that
-    would say so."""
-    from stream.watchdog import renderer_config_warnings
-
-    config = WatchdogConfig(renderer_host="127.0.0.4:8000")
-    assert renderer_config_warnings(config) == []
 
 
 # --- KI-082: a room that is not on air is not dark air ---
@@ -1622,15 +877,3 @@ def test_the_room_scene_in_config_is_the_scene_the_spec_puts_it_in():
         if source["name"] == config.renderer_source
     }
     assert holding == set(config.renderer_scenes)
-
-
-def test_the_obs_probe_reports_the_program_scene(monkeypatch):
-    from stream import watchdog as stream_watchdog
-
-    status = {"streaming": True, "dropped_ratio": 0.0}
-    monkeypatch.setattr(stream_watchdog.stream_ctl, "make_client", lambda: object())
-    monkeypatch.setattr(stream_watchdog.stream_ctl, "get_status", lambda c: status)
-    monkeypatch.setattr(
-        stream_watchdog.stream_ctl, "current_scene", lambda c: "event-focus"
-    )
-    assert stream_watchdog.probe_obs()["program_scene"] == "event-focus"

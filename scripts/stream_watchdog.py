@@ -1,6 +1,6 @@
 """Shim: the stream watchdog entry point (stream-watchdog.service).
 
-The logic lives in stream/watchdog.py. Shim until the owner edits
+The logic lives in stream/watchdog/. Shim until the owner edits
 stream-watchdog.service (ExecStart -> `python -m stream.watchdog`);
 removed in P11. It only keeps the `python scripts/stream_watchdog.py` path,
 its argv and its exit status working.

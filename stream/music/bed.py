@@ -1,7 +1,7 @@
 """Music bed runner (Sprint 11 close-out): plays the licensed bed and publishes
 what is playing, so the overlay can credit it.
 
-Shape follows `stream_watchdog.py`: the decision is a pure `tick()` in
+Shape follows `stream/watchdog/`: the decision is a pure `tick()` in
 `stream/music/player.py`, and this file owns the three things that cannot be tested —
 the OBS socket, the clock, and Postgres.
 
