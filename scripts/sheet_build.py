@@ -4,7 +4,7 @@
 The sheet exists to decide the trader's volumes and proportions before any of
 them are placed in the scene. That decision is only worth anything if the
 figure on the sheet is lit by the *room's* code — so none of the shading is
-retyped here. `tests/api/test_world_page.py::_shading_prelude` already names
+retyped here. `tests/api/world_page/_wp_helpers.py::_shading_prelude` already names
 exactly the block a figure needs in order to draw (`mixHex`/`shade`/
 `rampLevel`/`litRect`/`litCircle`/`paint`/`rimStyle`/`HUMAN`), and it is
 already the project's one answer to "which lines are the shading". Restating
@@ -37,7 +37,7 @@ from tools.measure_chair import measure_plate_chair  # noqa: E402
 
 # world.html plus its ES modules (#42), read as the one text the page was.
 PAGE = ROOT / "api" / "templates" / "world.html"
-TESTS = ROOT / "tests" / "api" / "test_world_page.py"
+TESTS = ROOT / "tests" / "api" / "world_page" / "_wp_helpers.py"
 SKELETON = ROOT / "tests" / "fixtures" / "char-redesign" / "skeleton_ref.json"
 OUT = ROOT / "tools" / "charsheet" / "prelude.js"
 
@@ -113,7 +113,7 @@ def _test_helpers():
     """
     # The test module imports `world_node` (tests/world_node.py), which pytest
     # finds through tests/conftest.py; a bare script run has to be told.
-    tests_dir = str(TESTS.parents[1])
+    tests_dir = str(TESTS.parents[2])
     if tests_dir not in sys.path:
         sys.path.insert(0, tests_dir)
     spec = importlib.util.spec_from_file_location("_world_page_tests", TESTS)

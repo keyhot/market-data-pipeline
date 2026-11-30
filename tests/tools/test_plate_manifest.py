@@ -35,9 +35,10 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
 def _js_const(source: str, name: str) -> str:
-    """One `const NAME = ...;` line - mirrors tests/api/test_world_page.py's
-    helper of the same name (kept local: that module builds a TestClient at
-    import time, which a plate-manifest unit test has no business pulling in)."""
+    """One `const NAME = ...;` line - mirrors the helper of the same name in
+    tests/api/world_page/_wp_helpers.py (kept local: that module builds a
+    TestClient at import time, which a plate-manifest unit test has no
+    business pulling in)."""
     match = re.search(rf"^\s*const {name} = .*;$", source, re.M)
     assert match, f"the page no longer declares a one-line const {name}"
     return match.group(0).strip() + "\n"
@@ -426,8 +427,9 @@ for (const accent of accents) {
   // the front of the cushion. Holding the rig to the cushion's width
   // including its legs is what kept the figure at doll proportions.
   // The legs answer to the painted floor band instead (see
-  // `tests/api/test_world_page.py::test_the_seated_figure_puts_its_
-  // feet_on_the_painted_floor`); the torso and arms still answer here.
+  // `tests/api/world_page/test_world_page_trader_fit.py::
+  // test_the_seated_figure_puts_its_feet_on_the_painted_floor`); the torso
+  // and arms still answer here.
   if (accent.limb) continue;
   const [alo, ahi] = range(accent.calls, accent.x);
   lo = Math.min(lo, alo);
@@ -440,7 +442,8 @@ console.log(JSON.stringify({ lo, hi, castScale: CAST_SCALE }));
 @needs_node
 def test_the_seated_rig_fits_inside_the_manifest_seat():
     """The check `test_the_seated_rig_fits_inside_the_painted_seat_not_just_
-    the_backrest` (tests/api/test_world_page.py) runs, except the seat comes
+    the_backrest` (tests/api/world_page/test_world_page_trader_fit.py) runs,
+    except the seat comes
     from THIS manifest instead of a constant duplicated in that test file -
     so a repaint that moves or narrows the chair has exactly one number to
     update, and a stale one is what this test catches.
@@ -473,9 +476,10 @@ def test_the_seated_rig_fits_inside_the_manifest_seat():
     **The invariant is now split**, as `Docs/character-redesign.md` said it
     needed to be: the seat budgets what SITS on it, so accents tagged `limb`
     are skipped and the legs answer to the painted floor band instead
-    (`tests/api/test_world_page.py::test_the_seated_figure_puts_its_feet_on_
-    the_painted_floor`). Holding a figure's legs to the width of the cushion
-    it sits on is what kept the trader at doll proportions.
+    (`tests/api/world_page/test_world_page_trader_fit.py::
+    test_the_seated_figure_puts_its_feet_on_the_painted_floor`). Holding a
+    figure's legs to the width of the cushion it sits on is what kept the
+    trader at doll proportions.
 
     Sprint 16: the anchor in question is `sit_anchor.x`, not `cast.trader.x`.
     `positionCharacters` stopped using `x` for a seated pose when the plate
@@ -673,7 +677,7 @@ def _smoothed_down_run(pixels, size, x, y0, max_delta=6, win=3, sustain=2):
 # at x≈1298; this surface ends at x=1209, 89px of margin) as well as
 # measured clean by the same gradient-tolerant method. The literal "does
 # not land under the figure" claim is checked from the rendering side, not
-# here — `tests/api/test_world_page.py::
+# here — `tests/api/world_page/test_world_page_trader_fit.py::
 # test_the_name_trader_surface_does_not_intersect_the_seated_rig` — since
 # that requires the real seated-rig geometry and CAST_SCALE, which only the
 # page source carries.

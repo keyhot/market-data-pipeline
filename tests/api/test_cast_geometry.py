@@ -141,7 +141,7 @@ def test_the_manifest_scale_keeps_the_rendered_cell_a_whole_pixel():
     """The jitter guard, moved to where the number now lives.
 
     `test_animation_displacement_actually_quantises_to_the_grid` and
-    `test_the_idle_glance_is_snapped_too` (tests/api/test_world_page.py) both
+    `test_the_idle_glance_is_snapped_too` (tests/api/world_page/) both
     assert `CELL * CAST_SCALE` is an integer, but their drivers run with
     `PLATE = null`, so they only ever grade the page's *fallback* literal.
     The scale that actually renders is this one, and it is data now - so a
@@ -192,8 +192,8 @@ def _node(driver: str):
 
 
 def _js_const(source: str, name: str) -> str:
-    """One `const NAME = ...;` line - mirrors tests/api/test_world_page.py's
-    helper of the same name."""
+    """One `const NAME = ...;` line - mirrors the helper of the same name in
+    tests/api/world_page/_wp_helpers.py."""
     match = re.search(rf"^\s*const {name} = .*;$", source, re.M)
     assert match, f"the page no longer declares a one-line const {name}"
     return match.group(0).strip() + "\n"

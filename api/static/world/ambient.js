@@ -136,7 +136,8 @@ import { swellTick } from "./swell.js";
     // temperature — so the lamp's own painted hue can't drift with tier;
     // only how brightly the room lights it does. Pinned equal to
     // world.visuals.PALETTE["accent"] by
-    // tests/api/test_world_page.py::test_glow_color_matches_the_shared_accent
+    // tests/api/world_page/test_world_page_glow.py::
+    // test_glow_color_matches_the_shared_accent
     // rather than injected: this value is deliberately room-local (Override
     // 1 — the fewer things this canvas reads out of the shared theme
     // module, the smaller the KI-019 surface), so a test pins the match

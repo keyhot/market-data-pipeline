@@ -101,12 +101,12 @@ BASE_X_RANGE = (1240, 1500)
 def measure_floor_band() -> tuple[int, int]:
     """(far, near) screen y of the floor, from the chair base's contact points.
 
-    The ONE definition of where the painted floor is. `tests/api/
-    test_world_page.py::test_the_seated_figure_puts_its_feet_on_the_painted_
-    floor` imports it rather than restating 768/844 as literals -- the same
-    discipline `find_episodes` and `is_degraded_stream_event` get in CLAUDE.md,
-    and for the same reason: a number typed into a test is a number that stops
-    tracking the art the moment the plate is repainted.
+    The ONE definition of where the painted floor is. `tests/api/world_page/
+    test_world_page_trader_fit.py::test_the_seated_figure_puts_its_feet_on_the_
+    painted_floor` imports it rather than restating 768/844 as literals -- the
+    same discipline `find_episodes` and `is_degraded_stream_event` get in
+    CLAUDE.md, and for the same reason: a number typed into a test is a number
+    that stops tracking the art the moment the plate is repainted.
     """
     from PIL import Image
 
@@ -445,7 +445,7 @@ SHIPPED_HEAD_D_U = 44          # litCircle(0, -4, 22) silhouette
 # is worse than one that reports nothing: the next session re-fixes the legs.
 #
 # So the split is now explicit. This script says what the REFERENCE asks for;
-# `tests/api/test_world_page.py` runs the real `seatedRig` in node and grades
+# `tests/api/world_page/` runs the real `seatedRig` in node and grades
 # what the PAGE does against these targets. Only one of those two can go
 # stale without a test going red, and it is no longer this one.
 
@@ -541,7 +541,7 @@ def main() -> int:
     for name, p in s["parts"].items():
         print(f"    {name:<32}{p['ref_heads']:>6.2f}h{p['should_be_u']:>11.0f}u")
     print("\n  These are TARGETS, not a diff. What the page actually draws is")
-    print("  graded by tests/api/test_world_page.py, which runs the real")
+    print("  graded by tests/api/world_page/, which runs the real")
     print("  seatedRig in node -- see the note above SHIPPED_HEAD_D_U for why")
     print("  this script no longer keeps its own copy of the shipped numbers.")
     return 0

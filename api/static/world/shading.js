@@ -570,7 +570,7 @@ import { snap } from "./tiers.js";
     // `slideToKey(2R, 2R, R, 2rb, 2rb, rb)` is exactly `(R - rb)·-KEY_AXIS`,
     // the offset that leaves the band internally tangent to the original
     // circle at its key-facing point — which is why a square volume walking
-    // along the key axis matters above. `tests/api/test_world_page.py` asserts
+    // along the key axis matters above. `tests/api/world_page/` asserts
     // that identity rather than leaving it as a claim in a comment. Solving it
     // here keeps the skull exact and saves 24 bisection steps per band.
     const litCircle = (cx, cy, radius) => {

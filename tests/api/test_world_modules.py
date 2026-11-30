@@ -6,7 +6,7 @@ with a JavaScript MIME type (a module served as text/plain is refused outright:
 a white frame), no code stayed inline beside the JSON config block, every
 import resolves to an export, and the modules evaluate in exactly the order the
 single inline script ran its statements, so no binding is read before it is
-initialised. The content checks in test_world_page.py read the same modules
+initialised. The content checks in tests/api/world_page/ read the same modules
 through `world_page_source()` / `_world_source()`.
 """
 
