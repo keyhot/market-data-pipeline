@@ -6,7 +6,7 @@ memory. A restarted process therefore folded its whole first window again,
 and every trade the old process had already flushed was counted twice.
 
 Nothing here opens a database or a socket. The recorder is real, the store
-function it writes through (`storage.liquidation_store`) is real, and the
+function it writes through (`ingestion.liquidations.store`) is real, and the
 pool under it is `FakePg`, which EXECUTES the SQL text the store sends
 (additive merge, LEAST/GREATEST, DO NOTHING, a SAVEPOINT, a rollback when
 the transaction raises) instead of re-implementing what it expects the SQL
@@ -41,10 +41,11 @@ from psycopg.errors import (
 )
 from psycopg.pq import TransactionStatus
 
+import ingestion.liquidations.store as store_mod
 import storage.db as storage_db
-import storage.liquidation_store as store_mod
-from ingestion.liquidation_recorder import KRAKEN_SEEN_UID_CAP, LiquidationRecorder
 from ingestion.liquidations import aggregate_kraken_minutes, parse_kraken_history
+from ingestion.liquidations.recorder import LiquidationRecorder
+from ingestion.liquidations.settings import KRAKEN_SEEN_UID_CAP
 from tests.ingestion.test_liquidations import BINANCE_FRAME
 
 SYM = "PF_XBTUSD"
@@ -311,7 +312,7 @@ def _count(stored):
 
 
 def _boot(symbols=(SYM,)):
-    """A fresh recorder process, wired the way scripts/liquidation_recorder.py does."""
+    """A fresh recorder process, wired the way liquidations/__main__.py does."""
     recorder = LiquidationRecorder(
         store_mod.write_liquidation_batch,
         clock=lambda: 1_790_000_000.0,
@@ -567,7 +568,7 @@ def test_polling_waits_for_the_state_and_the_first_window_is_not_recounted(
         history_after_loads.append(loads["n"])
         return _window(50, 150)
 
-    monkeypatch.setattr("ingestion.liquidation_recorder._get_json", fake_get_json)
+    monkeypatch.setattr("ingestion.liquidations.recorder._get_json", fake_get_json)
     b = LiquidationRecorder(
         store_mod.write_liquidation_batch,
         clock=lambda: 1_790_000_000.0,
@@ -818,7 +819,7 @@ def test_the_rest_loop_polls_kraken_when_the_state_cannot_be_read(pg, monkeypatc
         requested.append(url)
         return _window(0, 100)
 
-    monkeypatch.setattr("ingestion.liquidation_recorder._get_json", fake_get_json)
+    monkeypatch.setattr("ingestion.liquidations.recorder._get_json", fake_get_json)
     b = LiquidationRecorder(
         store_mod.write_liquidation_batch,
         clock=lambda: 1_790_000_000.0,

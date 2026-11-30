@@ -16,11 +16,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ingestion.liquidation_recorder import (
-    FLUSH_EVERY_S,
-    KRAKEN_SEEN_UID_CAP,
-    LiquidationRecorder,
-)
 from ingestion.liquidations import (
     KRAKEN_COVERAGE_MAX_MINUTES,
     CoverageTracker,
@@ -29,6 +24,8 @@ from ingestion.liquidations import (
     parse_okx,
     parse_okx_data,
 )
+from ingestion.liquidations.recorder import LiquidationRecorder
+from ingestion.liquidations.settings import FLUSH_EVERY_S, KRAKEN_SEEN_UID_CAP
 from tests.ingestion.test_liquidation_recorder import (
     BYBIT_SUBSCRIBED,
     OKX_SUBSCRIBED,

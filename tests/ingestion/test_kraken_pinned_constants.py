@@ -4,7 +4,7 @@
 def test_the_dedupe_uid_cap_is_pinned_at_400():
     # Q20: 100 equals one API window and leaves no margin for an overlapping
     # poll after a stall; it also bounds the kraken_fold_state WAL.
-    from ingestion.liquidation_recorder import KRAKEN_SEEN_UID_CAP
+    from ingestion.liquidations.settings import KRAKEN_SEEN_UID_CAP
 
     assert KRAKEN_SEEN_UID_CAP == 400
 

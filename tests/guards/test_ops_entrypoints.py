@@ -23,6 +23,12 @@ owner edits them; until then `scripts/ops_alert.py` (a Python shim, in SHIMS) an
 `scripts/backup_postgres.sh` (a shell shim, in SHELL_SHIMS) run the same code. Both
 go in P11.
 
+Restructure P6: the liquidations recorder lives in ingestion/liquidations/. The compose
+`liquidations` service will run `python -m ingestion.liquidations` once the owner
+rebuilds the container and edits the command (MODULE_ENTRYPOINTS); until then
+`scripts/liquidation_recorder.py` (a Python shim, in SHIMS) runs the same `main()`. It
+goes in P11.
+
 Never `--help` the watchdog, director or broadcast service here: the watchdog has
 no argparse, so any argv would start its real OBS loop. They get the import probe.
 """
@@ -72,6 +78,7 @@ HELP_SAFE = (
 SHIMS = {
     "scripts/ops_alert.py": "ops.ops_alert",
     "scripts/stream_watchdog.py": "stream.watchdog",
+    "scripts/liquidation_recorder.py": "ingestion.liquidations.__main__",
     "scripts/stream_ctl.py": "stream.obs.control",
     "scripts/music_bed.py": "stream.music.bed",
     "director/service.py": "stream.director.service",
@@ -87,6 +94,7 @@ MODULE_ENTRYPOINTS = {
     "stream.broadcast": "stream-broadcast.service",
     "stream.music": "stream-music.service",
     "stream.watchdog": "stream-watchdog.service",
+    "ingestion.liquidations": "compose liquidations, after the owner's rebuild (P11)",
 }
 # scripts/ files that became thin wrappers over stream/ and tools/.
 WRAPPERS = {
@@ -250,6 +258,7 @@ runpy.run_path({script!r}, run_name="__main__")
         # Shims (P3, P5): `sys.exit(main())`, so the unit sees the real exit code (the
         # director and the broadcast manager exit 2 to make systemd restart them).
         ("scripts/ops_alert.py", "ops.ops_alert", 3),
+        ("scripts/liquidation_recorder.py", "ingestion.liquidations.__main__", 3),
         ("scripts/stream_ctl.py", "stream.obs.control", 3),
         ("director/service.py", "stream.director.service", 3),
         ("broadcast/service.py", "stream.broadcast.service", 3),
@@ -407,6 +416,8 @@ runpy.run_module({package!r}, run_name="__main__", alter_sys=True)
     [
         ("stream.director", "DIRECTOR_ENABLED"),
         ("stream.broadcast", "BROADCAST_ENABLED"),
+        # the real main() runs end to end: the recorder is off by default and says so
+        ("ingestion.liquidations", "LIQUIDATION_RECORDER_ENABLED"),
     ],
 )
 def test_a_disabled_service_started_through_its_package_exits_clean_without_io(

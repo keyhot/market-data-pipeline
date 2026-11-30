@@ -37,7 +37,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ingestion.liquidation_recorder import LiquidationRecorder
 from ingestion.liquidations import (
     CoverageTracker,
     aggregate_kraken_minutes,
@@ -46,7 +45,8 @@ from ingestion.liquidations import (
     parse_binance,
     parse_kraken_history,
 )
-from storage import liquidation_store
+from ingestion.liquidations import store as liquidation_store
+from ingestion.liquidations.recorder import LiquidationRecorder
 from tests.ingestion.test_liquidations import BINANCE_FRAME, KRAKEN_PAYLOAD
 
 UTC = timezone.utc
@@ -370,7 +370,7 @@ EXPECTED_STAMPS = {
 @pytest.fixture
 def pool(monkeypatch):
     fake = FakePool()
-    # The name `storage.liquidation_store` bound at import, not `storage.db`.
+    # The name `ingestion.liquidations.store` bound at import, not `storage.db`.
     monkeypatch.setattr(liquidation_store, "get_pool", lambda: fake)
     return fake
 

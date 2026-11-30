@@ -3,6 +3,9 @@
 `liquidations` and `liquidation_coverage` are append-only by convention, like
 `world_events`: nothing here UPDATEs or DELETEs, and a replayed row is
 dropped by the natural key rather than overwriting the first copy.
+
+Restructure P6 moved this file here from `storage/liquidation_store.py`: the recorder's
+Postgres side lives with the recorder, and `storage` no longer imports `ingestion`.
 """
 
 from __future__ import annotations
@@ -16,7 +19,8 @@ from psycopg.errors import UndefinedTable
 from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
-from ingestion.liquidations import KrakenMinuteAgg, Liquidation
+from ingestion.liquidations import Liquidation
+from ingestion.liquidations.kraken import KrakenMinuteAgg
 from storage.db import get_pool
 
 logger = logging.getLogger(__name__)

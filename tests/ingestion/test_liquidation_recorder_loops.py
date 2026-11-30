@@ -4,7 +4,7 @@ No production seam is needed: the clock is injected (`clock=`), `_venue_loop`
 takes its `session`, the keepalives take their `ws`, and `asyncio`,
 `websockets.connect` and `_get_json` are module-level names. So:
 
-- `asyncio` as seen by `ingestion.liquidation_recorder` is swapped for a proxy
+- `asyncio` as seen by `ingestion.liquidations.recorder` is swapped for a proxy
   whose `sleep` records the requested delay, advances the injected clock by
   it (or by a per-test step) and yields once; every other attribute is the real
   asyncio, so the event loop, `to_thread` and `CancelledError` are untouched.
@@ -21,21 +21,21 @@ import socket
 
 import pytest
 
-import ingestion.liquidation_recorder as lr
-from ingestion.liquidation_recorder import (
-    FLUSH_EVERY_S,
-    PING_EVERY_S,
-    PONG_TIMEOUT_S,
-    REST_POLL_EVERY_S,
-    STALE_AFTER_S,
-    LiquidationRecorder,
-)
+import ingestion.liquidations.recorder as lr
 from ingestion.liquidations import (
     BINANCE,
     BYBIT,
     OKX,
     parse_binance,
     parse_kraken_history,
+)
+from ingestion.liquidations.recorder import LiquidationRecorder
+from ingestion.liquidations.settings import (
+    FLUSH_EVERY_S,
+    PING_EVERY_S,
+    PONG_TIMEOUT_S,
+    REST_POLL_EVERY_S,
+    STALE_AFTER_S,
 )
 from tests.ingestion.test_liquidation_recorder import (
     BYBIT_PONG,

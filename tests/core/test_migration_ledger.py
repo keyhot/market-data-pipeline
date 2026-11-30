@@ -513,9 +513,9 @@ def test_startup_carries_on_when_the_check_blows_up(monkeypatch):
 
 
 def test_the_fold_state_error_names_a_migration_file_that_exists(caplog, monkeypatch):
-    # storage/liquidation_store.py tells the operator which file to apply; the
+    # ingestion/liquidations/store.py tells the operator which file to apply; the
     # path in that sentence has to be one a checkout can open (P5 moved it).
-    import storage.liquidation_store as store
+    import ingestion.liquidations.store as store
 
     monkeypatch.setattr(store, "_fold_state_last_warned", {})
     with caplog.at_level(logging.WARNING, logger=store.logger.name):

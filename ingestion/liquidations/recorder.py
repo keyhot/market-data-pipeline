@@ -25,16 +25,20 @@ flowing; Binance has no ack, so it must deliver a liquidation first.
   REST endpoint is polled every `LIQ_KRAKEN_POLL_SECONDS` (default 5s) for
   the newest ≤100 trades, `type`-filtered down to `liquidation`/`partial
   liquidation` rows (`process_kraken_response`, pure parsing in
-  `ingestion/liquidations.py`). It has no `since`-forward paging, so a busy
+  `ingestion/liquidations/`). It has no `since`-forward paging, so a busy
   window can outrun the 100-trade cap between polls; `kraken_gap` detects
   and counts that (`self.kraken_gaps`) rather than silently losing rows.
   Read-only and keyless like OKX's REST audit; a failed poll is logged and
   retried next tick, never raised into the shared `asyncio.gather`.
 
-Parsing and the coverage rule live in `ingestion/liquidations.py` (pure,
+Parsing and the coverage rule live in `ingestion/liquidations/` (pure,
 tested); this module only wires them to the network. Every write goes through
 `Buffer`, which keeps rows through a Postgres outage; a minute's coverage
 never lands before the rows received in it.
+
+Restructure P6: this module is the runner (`LiquidationRecorder`, `_get_json`). The
+constants are in `settings.py`, `Buffer` in `buffer.py`, the entry point in
+`__main__.py`.
 """
 
 from __future__ import annotations
@@ -50,207 +54,65 @@ from datetime import datetime
 
 import websockets
 
-from ingestion.liquidations import (
-    BINANCE,
-    BYBIT,
-    OKX,
+from ingestion.liquidations import BINANCE, BYBIT, OKX
+from ingestion.liquidations.buffer import Buffer, _kraken_mark_seen
+from ingestion.liquidations.kraken import (
     CoverageTracker,
     KrakenContract,
-    KrakenMinuteAgg,
     KrakenTrade,
-    Liquidation,
-    OkxContract,
     aggregate_kraken_minutes,
     kraken_contracts,
     kraken_coverage_minutes,
     kraken_gap,
     kraken_liquidations,
     kraken_new_trades,
+    parse_kraken_history,
+)
+from ingestion.liquidations.parse import (
+    OkxContract,
     okx_contracts,
     parse_binance,
     parse_bybit,
-    parse_kraken_history,
     parse_okx,
     parse_okx_data,
 )
-
-LIQUIDATION_RECORDER_ENABLED_ENV = "LIQUIDATION_RECORDER_ENABLED"
-BINANCE_URL_ENV = "LIQ_BINANCE_WS_URL"
-BINANCE_WS_URL = "wss://fstream.binance.com/market/ws/!forceOrder@arr"
-OKX_WS_URL = "wss://ws.okx.com:8443/ws/v5/public"
-OKX_REST_BASE = "https://www.okx.com"
-OKX_SUBSCRIBE = json.dumps(
-    {"op": "subscribe", "args": [{"channel": "liquidation-orders", "instType": "SWAP"}]}
+from ingestion.liquidations.settings import (
+    _BACKOFF_INITIAL_S,
+    _BACKOFF_MAX_S,
+    BINANCE_URL_ENV,
+    BINANCE_WS_URL,
+    BYBIT_PING,
+    BYBIT_SUBSCRIBE,
+    BYBIT_WS_URL,
+    CONTRACTS_REFRESH_S,
+    FLUSH_EVERY_S,
+    KRAKEN_HISTORY_PATH,
+    KRAKEN_INSTRUMENTS_PATH,
+    KRAKEN_POLL_SECONDS_DEFAULT,
+    KRAKEN_POLL_SECONDS_ENV,
+    KRAKEN_REST_BASE,
+    KRAKEN_SYMBOLS_DEFAULT,
+    KRAKEN_SYMBOLS_ENV,
+    OKX_REST_BASE,
+    OKX_REST_UNDERLYINGS,
+    OKX_SUBSCRIBE,
+    OKX_WS_URL,
+    PING_EVERY_S,
+    PONG_TIMEOUT_S,
+    REST_POLL_EVERY_S,
+    STALE_AFTER_S,
 )
-OKX_REST_UNDERLYINGS = ("BTC-USDT", "ETH-USDT")
-BYBIT_WS_URL = "wss://stream.bybit.com/v5/public/linear"
-BYBIT_SYMBOLS = ("BTCUSDT", "ETHUSDT")
-BYBIT_SUBSCRIBE = json.dumps(
-    {"op": "subscribe", "args": [f"allLiquidation.{s}" for s in BYBIT_SYMBOLS]}
-)
-BYBIT_PING = json.dumps({"op": "ping"})
-KRAKEN_REST_BASE = "https://futures.kraken.com"
-KRAKEN_HISTORY_PATH = "/derivatives/api/v3/history"
-KRAKEN_INSTRUMENTS_PATH = "/derivatives/api/v3/instruments"
-# A uid seen this many polls ago can never recur: the history endpoint caps
-# at 100 rows, so keeping a few windows' worth of uids is plenty to dedupe
-# the all-trade minute aggregate across polls without growing unbounded.
-KRAKEN_SEEN_UID_CAP = 400
-KRAKEN_SYMBOLS_ENV = "LIQ_KRAKEN_SYMBOLS"
-KRAKEN_SYMBOLS_DEFAULT = ("PF_XBTUSD", "PF_ETHUSD")
-KRAKEN_POLL_SECONDS_ENV = "LIQ_KRAKEN_POLL_SECONDS"
-# A real recorded window (tests/fixtures/liquidations/kraken_trade_history_
-# pf_xbtusd.json) filled its 100-trade cap in ~6s on an UNEXCEPTIONAL BTC
-# perp moment — a cascade, the only window that actually matters here, is
-# busier than that, not calmer. 5s is a guess, not a measured margin:
-# kraken_gap() exists because this interval will sometimes lose the race,
-# and it counts that rather than hiding it.
-KRAKEN_POLL_SECONDS_DEFAULT = 5.0
 
-PING_EVERY_S = 10.0
-PONG_TIMEOUT_S = 10.0
-# Two missed pings is a dead socket: reconnect rather than sit on it.
-STALE_AFTER_S = 3 * PING_EVERY_S
-FLUSH_EVERY_S = 5.0
-REST_POLL_EVERY_S = 300.0
-CONTRACTS_REFRESH_S = 6 * 3600.0
-# ~2 days of the whole-market Binance feed; beyond that, drop and say so.
-MAX_BUFFERED_ROWS = 200_000
-_BACKOFF_INITIAL_S = 1.0
-_BACKOFF_MAX_S = 60.0
 # OKX's CDN refuses Python's default urllib User-Agent with a 403.
 _HTTP_HEADERS = {"User-Agent": "market-data-pipeline/liquidation-recorder"}
 
 logger = logging.getLogger(__name__)
 
 
-def recorder_enabled() -> bool:
-    raw = os.environ.get(LIQUIDATION_RECORDER_ENABLED_ENV, "")
-    return raw.strip().lower() in {"1", "true", "yes"}
-
-
 def _get_json(url: str, timeout: float = 10.0) -> dict:
     req = urllib.request.Request(url, headers=_HTTP_HEADERS)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
-
-
-def _kraken_mark_seen(seen: dict[str, None], uids) -> None:
-    """Record uids as folded into the minute aggregate; evict the oldest."""
-    for u in uids:
-        seen.pop(u, None)
-        seen[u] = None
-    overflow = len(seen) - KRAKEN_SEEN_UID_CAP
-    if overflow > 0:
-        for u in list(seen)[:overflow]:
-            del seen[u]
-
-
-class Buffer:
-    """Rows waiting for Postgres, in receive order.
-
-    Only the event loop touches the lists: `take()` hands a batch to the
-    writer thread and empties the buffer, and a failed batch is `restore()`d
-    in front of whatever arrived meanwhile. (Sharing the lists with the
-    writer thread would delete rows that arrived mid-write, unwritten.)
-
-    Overflow drops the oldest rows AND every pending coverage minute: a
-    minute can't be claimed as covered once rows received in it may be gone.
-    """
-
-    def __init__(self, max_rows: int = MAX_BUFFERED_ROWS):
-        self._max_rows = max_rows
-        self.liquidations: list[Liquidation] = []
-        self.coverage: list[tuple[str, int, int]] = []
-        # Separate from `coverage`: per-symbol, gap-aware, and keyed on
-        # exchange event time rather than this process's wall-clock liveness
-        # proofs — doesn't fit CoverageTracker's per-venue grain, so it gets
-        # its own table (storage/liquidation_store.py, liquidation_coverage_kraken).
-        self.kraken_coverage: list[tuple[str, int, bool, int]] = []
-        self.kraken_minutes: list[KrakenMinuteAgg] = []
-        # symbol -> the uids already folded into `kraken_minutes` and into what
-        # earlier batches wrote, as of the newest fold. It travels with the
-        # aggregates it vouches for (take_kraken_seen / restore_kraken_seen)
-        # and is stored in the same transaction, so a restarted process can
-        # skip exactly the trades the database already holds.
-        self.kraken_seen: dict[str, list[str]] = {}
-        self.rows_written = 0
-        self.rows_dropped = 0
-
-    def add(self, rows: list[Liquidation]) -> None:
-        self.liquidations.extend(rows)
-        self._trim()
-
-    def cover(self, venue: str, minutes: list[tuple[int, int]]) -> None:
-        self.coverage.extend((venue, m, n) for m, n in minutes)
-
-    def cover_kraken(self, symbol: str, minutes: list[tuple[int, bool, int]]) -> None:
-        self.kraken_coverage.extend(
-            (symbol, m, covered, n) for m, covered, n in minutes
-        )
-
-    def add_kraken_minutes(self, aggs: list[KrakenMinuteAgg]) -> None:
-        self.kraken_minutes.extend(aggs)
-
-    def take(
-        self,
-    ) -> tuple[
-        list[Liquidation],
-        list[tuple[str, int, int]],
-        list[KrakenMinuteAgg],
-        list[tuple[str, int, bool, int]],
-    ]:
-        batch = (
-            self.liquidations,
-            self.coverage,
-            self.kraken_minutes,
-            self.kraken_coverage,
-        )
-        self.liquidations, self.coverage, self.kraken_minutes, self.kraken_coverage = (
-            [],
-            [],
-            [],
-            [],
-        )
-        return batch
-
-    def restore(
-        self,
-        liquidations: list[Liquidation],
-        coverage: list,
-        kraken_minutes: list | None = None,
-        kraken_coverage: list | None = None,
-    ) -> None:
-        self.liquidations = liquidations + self.liquidations
-        self.coverage = coverage + self.coverage
-        self.kraken_minutes = (kraken_minutes or []) + self.kraken_minutes
-        self.kraken_coverage = (kraken_coverage or []) + self.kraken_coverage
-        self._trim()
-
-    def set_kraken_seen(self, symbol: str, uids) -> None:
-        self.kraken_seen[symbol] = list(uids)
-
-    def take_kraken_seen(self) -> dict[str, list[str]]:
-        """Call right after `take()`, with no await between: same instant."""
-        taken, self.kraken_seen = self.kraken_seen, {}
-        return taken
-
-    def restore_kraken_seen(self, taken: dict[str, list[str]]) -> None:
-        # A snapshot taken since is newer and a superset of the failed one.
-        self.kraken_seen = {**taken, **self.kraken_seen}
-
-    def _trim(self) -> None:
-        overflow = len(self.liquidations) - self._max_rows
-        if overflow > 0:
-            del self.liquidations[:overflow]
-            self.coverage.clear()
-            self.kraken_coverage.clear()
-            self.rows_dropped += overflow
-            logger.error(
-                "Liquidation buffer overflowed; "
-                "oldest rows and pending coverage dropped",
-                extra={"dropped": overflow},
-            )
 
 
 class LiquidationRecorder:

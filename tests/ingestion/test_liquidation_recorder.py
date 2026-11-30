@@ -4,8 +4,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ingestion.liquidation_recorder import Buffer, LiquidationRecorder, recorder_enabled
 from ingestion.liquidations import KrakenContract, parse_binance
+from ingestion.liquidations.buffer import Buffer
+from ingestion.liquidations.recorder import LiquidationRecorder
+from ingestion.liquidations.settings import recorder_enabled
 from tests.ingestion.test_liquidations import (
     BINANCE_FRAME,
     BYBIT_FRAME,
@@ -33,7 +35,7 @@ class Clock:
 
 
 class Sink:
-    """Stands in for storage.liquidation_store.write_liquidation_batch."""
+    """Stands in for ingestion.liquidations.store.write_liquidation_batch."""
 
     def __init__(self, fail=False):
         self.fail = fail
@@ -417,3 +419,45 @@ def test_buffer_overflow_drops_pending_kraken_coverage_too():
     rows = parse_binance(BINANCE_FRAME)
     buffer.add(rows + rows)
     assert buffer.kraken_coverage == []
+
+
+# --- the entry point (`python -m ingestion.liquidations`)
+
+
+def _entry():
+    import ingestion.liquidations.__main__ as entry
+
+    return entry
+
+
+def test_the_entry_point_wires_the_store_into_the_recorder_and_runs_it(monkeypatch):
+    import ingestion.liquidations.store as store
+
+    entry, built = _entry(), {}
+
+    class FakeRecorder:
+        def __init__(self, write, **kw):
+            built["write"], built["kw"] = write, kw
+
+        async def run(self):
+            built["ran"] = True
+
+    monkeypatch.setattr(entry, "init_logging", lambda level: None)
+    monkeypatch.setattr(entry, "recorder_enabled", lambda: True)
+    monkeypatch.setattr(entry, "LiquidationRecorder", FakeRecorder)
+    assert entry.main() == 0
+    assert built["write"] is store.write_liquidation_batch
+    assert built["kw"] == {"load_kraken_seen": store.load_kraken_seen_uids}
+    assert built["ran"] is True
+
+
+def test_a_disabled_entry_point_exits_clean_and_builds_no_recorder(monkeypatch):
+    entry = _entry()
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a disabled recorder must not be built")
+
+    monkeypatch.setattr(entry, "init_logging", lambda level: None)
+    monkeypatch.setattr(entry, "recorder_enabled", lambda: False)
+    monkeypatch.setattr(entry, "LiquidationRecorder", refuse)
+    assert entry.main() == 0

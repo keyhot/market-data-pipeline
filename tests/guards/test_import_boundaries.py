@@ -19,7 +19,8 @@ What it does:
      Rule E: a domain never imports its own `public.py`.
      (Rule C, no group-level cycle: ALLOWED_DIRECTIONS must be a DAG, so a clean tree
      cannot cycle; a test pins it.  Rule F, the liquidations `__init__` re-export
-     limit, waits for P6, when that package exists.)
+     limit, is pinned from P6 on by `rule_f_offenders`: `ingestion/liquidations/
+     __init__.py` imports only `records`, `parse` and `kraken`.)
   4. ALLOWLIST holds today's violations, one row per (importer file, imported module).
      The check is exact: a violation that is not a row fails, and a row that no longer
      occurs fails, so every phase must delete the rows it fixes.  `phase` is the phase
@@ -333,8 +334,6 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     # V18: ingestion.binance_ws -> storage
     ("ingestion/binance_ws.py", "storage.postgres_store", "V18", "P8", ""),
     ("ingestion/binance_ws.py", "storage.writes", "V18", "P8", ""),
-    # V19: storage.liquidation_store -> ingestion.liquidations (the package cycle)
-    ("storage/liquidation_store.py", "ingestion.liquidations", "V19", "P6", ""),
     # V20: world -> storage.postgres_store (stream/obs/events.py: ex world)
     ("stream/obs/events.py", "storage.postgres_store", "V20", "P8", ""),
     ("world/events.py", "storage.postgres_store", "V20", "P8", ""),
@@ -444,12 +443,11 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ),
     (
         "scripts/liquidation_recorder.py",
-        "ingestion.liquidation_recorder",
+        "ingestion.liquidations.__main__",
         "V26",
         "P11",
         "",
     ),
-    ("scripts/liquidation_recorder.py", "storage.liquidation_store", "V26", "P11", ""),
     ("scripts/measure_chair.py", "tools.measure_chair", "V26", "P10", ""),
     ("scripts/music_bed.py", "stream.music.bed", "V26", "P11", ""),
     ("scripts/ops_alert.py", "ops.ops_alert", "V26", "P11", ""),
@@ -654,3 +652,59 @@ def test_guard_allowlist_check_flags_a_stale_row():
 def test_find_cycle_reports_a_group_cycle():
     assert find_cycle({"a": {"b"}, "b": {"c"}, "c": {"a"}}) == ["a", "b", "c", "a"]
     assert find_cycle({"a": {"b"}, "b": {"c"}, "c": set()}) is None
+
+
+# --- rule F: the liquidations package re-exports records, parse, kraken only ----------
+
+RULE_F_PACKAGE = "ingestion/liquidations/__init__.py"
+RULE_F_SUBMODULES = {"records", "parse", "kraken"}
+
+
+def rule_f_offenders(text: str) -> list[str]:
+    """Submodules of ingestion.liquidations that its `__init__` imports besides
+    records, parse and kraken (`store`, `recorder`, `buffer`, `settings`, `__main__`).
+    Static, not `dir()`: importing a submodule makes it an attribute of the package."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            targets = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:  # `from . import store`, `from .store import x`
+                base = ".".join(filter(None, ["ingestion.liquidations", base]))
+            targets = [base] + [f"{base}.{a.name}" for a in node.names]
+        else:
+            continue
+        for target in targets:
+            if target.startswith("ingestion.liquidations."):
+                sub = target.split(".")[2]
+                if sub not in RULE_F_SUBMODULES:
+                    found.add(sub)
+    return sorted(found)
+
+
+def test_the_liquidations_init_reexports_only_records_parse_and_kraken():
+    text = (REPO_ROOT / RULE_F_PACKAGE).read_text(encoding="utf-8")
+    assert rule_f_offenders(text) == [], (
+        "rule F: ingestion/liquidations/__init__.py may import only records, parse "
+        "and kraken (store and recorder import records through the package, so a "
+        "re-export of them would close a cycle)"
+    )
+    assert "from ingestion.liquidations.kraken import" in text, "the check saw the file"
+
+
+def test_rule_f_flags_a_reexport_of_the_runner_side():
+    legal = "from ingestion.liquidations.kraken import K\nfrom .parse import f\n"
+    assert rule_f_offenders(legal) == []
+    mutants = {
+        "from ingestion.liquidations.store import write_liquidation_batch\n": ["store"],
+        "from ingestion.liquidations.recorder import R\n": ["recorder"],
+        "from .buffer import Buffer\n": ["buffer"],
+        "from . import settings\n": ["settings"],
+        "from ingestion.liquidations import store\n": ["store"],
+        "import ingestion.liquidations.__main__\n": ["__main__"],
+        legal
+        + "from .recorder import R\nfrom .store import w\n": ["recorder", "store"],
+    }
+    for text, expected in mutants.items():
+        assert rule_f_offenders(text) == expected, text
