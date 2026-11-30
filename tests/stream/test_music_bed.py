@@ -10,7 +10,7 @@ import pytest
 from music.library import Track
 from music.player import BedState
 from scripts import music_bed
-from tests.unit.obs_real import OBSSDKRequestError, signature_diffs, wire
+from tests.stream.obs_real import OBSSDKRequestError, signature_diffs, wire
 
 T0 = datetime(2026, 8, 24, 1, 0, tzinfo=timezone.utc)
 

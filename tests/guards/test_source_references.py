@@ -35,7 +35,7 @@ def _tracked_text_files():
     for name in out.split("\0"):
         if not name or name.startswith(SKIP_PREFIXES) or name.endswith(SKIP_SUFFIXES):
             continue
-        if name == "tests/unit/test_source_references.py":  # states the patterns
+        if name == "tests/guards/test_source_references.py":  # states the patterns
             continue
         if name == ".gitignore":  # it is what makes the directory unreachable
             continue

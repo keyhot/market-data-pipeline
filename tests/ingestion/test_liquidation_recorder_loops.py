@@ -37,7 +37,7 @@ from ingestion.liquidations import (
     parse_binance,
     parse_kraken_history,
 )
-from tests.unit.test_liquidation_recorder import (
+from tests.ingestion.test_liquidation_recorder import (
     BYBIT_PONG,
     BYBIT_SUBSCRIBED,
     OKX_SUBSCRIBED,
@@ -45,7 +45,7 @@ from tests.unit.test_liquidation_recorder import (
     Clock,
     Sink,
 )
-from tests.unit.test_liquidations import (
+from tests.ingestion.test_liquidations import (
     BINANCE_FRAME,
     KRAKEN_INSTRUMENTS_FIXTURE,
     KRAKEN_PAYLOAD,

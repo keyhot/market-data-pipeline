@@ -6,7 +6,7 @@ import pytest
 
 from ingestion.liquidation_recorder import Buffer, LiquidationRecorder, recorder_enabled
 from ingestion.liquidations import KrakenContract, parse_binance
-from tests.unit.test_liquidations import (
+from tests.ingestion.test_liquidations import (
     BINANCE_FRAME,
     BYBIT_FRAME,
     KRAKEN_PAYLOAD,

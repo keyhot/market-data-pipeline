@@ -45,7 +45,7 @@ import storage.db as storage_db
 import storage.liquidation_store as store_mod
 from ingestion.liquidation_recorder import KRAKEN_SEEN_UID_CAP, LiquidationRecorder
 from ingestion.liquidations import aggregate_kraken_minutes, parse_kraken_history
-from tests.unit.test_liquidations import BINANCE_FRAME
+from tests.ingestion.test_liquidations import BINANCE_FRAME
 
 SYM = "PF_XBTUSD"
 ETH = "PF_ETHUSD"

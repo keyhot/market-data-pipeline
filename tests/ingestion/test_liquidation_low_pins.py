@@ -29,12 +29,12 @@ from ingestion.liquidations import (
     parse_okx,
     parse_okx_data,
 )
-from tests.unit.test_liquidation_recorder import (
+from tests.ingestion.test_liquidation_recorder import (
     BYBIT_SUBSCRIBED,
     OKX_SUBSCRIBED,
     Sink,
 )
-from tests.unit.test_liquidations import BINANCE_FRAME, LINEAR, OKX_FRAME
+from tests.ingestion.test_liquidations import BINANCE_FRAME, LINEAR, OKX_FRAME
 
 UTC = timezone.utc
 T0 = 1_790_650_800  # a whole minute, as in the suite

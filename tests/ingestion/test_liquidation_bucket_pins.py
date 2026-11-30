@@ -47,7 +47,7 @@ from ingestion.liquidations import (
     parse_kraken_history,
 )
 from storage import liquidation_store
-from tests.unit.test_liquidations import BINANCE_FRAME, KRAKEN_PAYLOAD
+from tests.ingestion.test_liquidations import BINANCE_FRAME, KRAKEN_PAYLOAD
 
 UTC = timezone.utc
 

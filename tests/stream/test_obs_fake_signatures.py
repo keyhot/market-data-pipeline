@@ -32,22 +32,22 @@ from pathlib import Path
 import obsws_python
 import pytest
 
-from tests.unit.obs_real import signature_diffs
+from tests.stream.obs_real import signature_diffs
 
 TESTS = Path(__file__).resolve().parents[1]
 
 # (module, class) of every test double that stands in for `obsws_python.ReqClient`.
 OBS_FAKES = [
-    ("tests.unit.test_stream_ctl", "FakeClient"),
-    ("tests.unit.test_music_bed", "FakeClient"),
-    ("tests.unit.test_capture_scenes", "FakeClient"),
-    ("tests.unit.test_director_integration", "_FakeObs"),
-    ("tests.unit.test_director_rails", "_FakeObs"),
-    ("tests.unit.test_director_restart_scene", "FakeObs"),
-    ("tests.unit.test_director_standby_handoff", "FakeObs"),
-    ("tests.unit.test_director_clock", "FakeObs"),
-    ("tests.unit.test_director_restart_narration", "_Obs"),
-    ("tests.unit.test_director_at_most_once", "_Obs"),
+    ("tests.stream.test_stream_ctl", "FakeClient"),
+    ("tests.stream.test_music_bed", "FakeClient"),
+    ("tests.tools.test_capture_scenes", "FakeClient"),
+    ("tests.stream.test_director_integration", "_FakeObs"),
+    ("tests.stream.test_director_rails", "_FakeObs"),
+    ("tests.stream.test_director_restart_scene", "FakeObs"),
+    ("tests.stream.test_director_standby_handoff", "FakeObs"),
+    ("tests.stream.test_director_clock", "FakeObs"),
+    ("tests.stream.test_director_restart_narration", "_Obs"),
+    ("tests.stream.test_director_at_most_once", "_Obs"),
 ]
 
 # (module, class) of test doubles the scan flags by shape only: they stand in for
@@ -55,10 +55,10 @@ OBS_FAKES = [
 # share a name with a `ReqClient` method; `_AsyncioProxy` has `__getattr__`).
 # Named one by one, so a new OBS fake in the same file is still caught.
 NOT_OBS_FAKES = [
-    ("tests.unit.test_director_clock", "FakeClock"),
-    ("tests.unit.test_liquidation_recorder_loops", "FakeWS"),
-    ("tests.unit.test_liquidation_recorder_loops", "_AsyncioProxy"),
-    ("tests.unit.test_liquidation_recorder_loops", "Sleeper"),
+    ("tests.stream.test_director_clock", "FakeClock"),
+    ("tests.ingestion.test_liquidation_recorder_loops", "FakeWS"),
+    ("tests.ingestion.test_liquidation_recorder_loops", "_AsyncioProxy"),
+    ("tests.ingestion.test_liquidation_recorder_loops", "Sleeper"),
 ]
 
 
@@ -205,7 +205,7 @@ def test_every_obs_fake_takes_the_arguments_the_real_client_takes(module, name):
 def test_the_screenshot_fake_in_the_capture_harness_names_what_the_real_call_names():
     """The case the audit found, spelled out: not just 'equal', but the six
     names the real client has, so a pin that quietly compared nothing is seen."""
-    fake = _fake("tests.unit.test_capture_scenes", "FakeClient")
+    fake = _fake("tests.tools.test_capture_scenes", "FakeClient")
     names = list(inspect.signature(fake.save_source_screenshot).parameters)[1:]
     assert names == [
         "name", "img_format", "file_path", "width", "height", "quality",

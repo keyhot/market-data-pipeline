@@ -7,7 +7,7 @@ import pytest
 
 from scripts import stream_ctl
 from stream import scene as stream_scene
-from tests.unit.obs_real import OBSSDKRequestError, signature_diffs, wire
+from tests.stream.obs_real import OBSSDKRequestError, signature_diffs, wire
 
 # obs-websocket's RequestStatus codes for the two refusals `build_scene` can meet.
 _NOT_FOUND, _ALREADY_EXISTS = 600, 601
