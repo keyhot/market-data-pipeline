@@ -358,6 +358,11 @@ def test_module_entrypoint_imports_and_exposes_main_without_side_effects(package
         ("stream.broadcast", "stream.broadcast.service", 3),
         # the music bed's main() returns None and raises SystemExit itself
         ("stream.music", "stream.music.bed", 0),
+        # the watchdog tail is a bare `_package.main()` (exit 0, as before the
+        # split), and `main` is reached through the package `__getattr__`: the stub
+        # sits on `stream.watchdog.__main__`, so this row goes red if that lazy
+        # attribute is removed (the shim `scripts/stream_watchdog.py` needs it too)
+        ("stream.watchdog", "stream.watchdog.__main__", 0),
     ],
 )
 def test_running_the_package_as_a_module_calls_main_with_its_exit_status(
