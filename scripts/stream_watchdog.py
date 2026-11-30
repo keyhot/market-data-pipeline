@@ -1,7 +1,9 @@
-"""Entry point: stream watchdog (systemd stream-watchdog.service).
+"""Shim: the stream watchdog entry point (stream-watchdog.service).
 
-The logic lives in stream/watchdog.py (#43). This file only keeps the
-`python scripts/stream_watchdog.py` path, its argv and its exit status working.
+The logic lives in stream/watchdog.py. Shim until the owner edits
+stream-watchdog.service (ExecStart -> `python -m stream.watchdog`);
+removed in P11. It only keeps the `python scripts/stream_watchdog.py` path,
+its argv and its exit status working.
 """
 
 import sys

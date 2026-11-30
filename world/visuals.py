@@ -77,7 +77,7 @@ def mood_color(mood: str) -> str:
 # without reading the name every time (Sprint 14, B5). Each colour is drawn
 # from that personality's own emotional register in MOOD_COLORS above, so the
 # bubbles can't drift away from the palette the room already uses. Completeness
-# against director.personalities is test-enforced, mirroring the reactions
+# against stream.director.personalities is test-enforced, mirroring the reactions
 # registry invariant.
 CHARACTER_COLORS: dict[str, str] = {
     "optimist": MOOD_COLORS["relieved"],       # teal — the upside voice

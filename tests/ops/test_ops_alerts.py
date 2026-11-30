@@ -14,7 +14,7 @@ from alerts.rules import (
     check_world,
     decide,
 )
-from broadcast.service import REFUSED_TRANSITION_ALERT_AT
+from stream.broadcast.service import REFUSED_TRANSITION_ALERT_AT
 
 NOW = datetime(2026, 9, 26, 12, 0, tzinfo=timezone.utc)
 

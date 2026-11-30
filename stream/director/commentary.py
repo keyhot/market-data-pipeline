@@ -10,7 +10,7 @@ its literal text rather than raising.
 
 import random
 
-from director.phrases import PHRASES
+from stream.director.phrases import PHRASES
 
 
 def _render(template: str, event: dict) -> str:
@@ -46,7 +46,7 @@ def lines_for_tick(state, dir_state, now, config):
     non-repeating line via line_for. Deterministic — the RNG is seeded per
     (event, personality), so the same event always yields the same line and no
     external RNG needs injecting. Pure: reads dir_state, never writes it."""
-    from director.personalities import PERSONALITIES, reacts_to
+    from stream.director.personalities import PERSONALITIES, reacts_to
 
     last_seen = dir_state.last_seen_event_id or 0
     new_events = [e for e in state.get("recent", []) if (e.get("id") or 0) > last_seen]

@@ -75,7 +75,7 @@ def test_every_personality_has_a_character_colour():
     colour and becomes indistinguishable from the others on stream. Registry
     invariant, same as the reactions one — adding a personality without a
     colour fails here rather than showing up as a grey bubble at 3am."""
-    from director.personalities import PERSONALITIES
+    from stream.director.personalities import PERSONALITIES
     from world.visuals import CHARACTER_COLORS
 
     speakers = {p.phrase_character for p in PERSONALITIES}

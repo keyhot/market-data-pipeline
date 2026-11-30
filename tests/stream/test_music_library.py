@@ -5,8 +5,13 @@ import json
 
 import pytest
 
-from music import library
-from music.library import MusicLibraryError, Track, load_manifest, playable_tracks
+from stream.music import library
+from stream.music.library import (
+    MusicLibraryError,
+    Track,
+    load_manifest,
+    playable_tracks,
+)
 
 REAL_MANIFEST = library.DEFAULT_MANIFEST
 

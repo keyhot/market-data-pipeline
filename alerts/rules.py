@@ -100,7 +100,7 @@ def check_world(health: dict | None, error: str | None = None) -> Check:
 
 def check_broadcast(status: dict | None, now: datetime) -> Check:
     """KI-086: the status the broadcast manager writes every tick."""
-    from broadcast.service import REFUSED_TRANSITION_ALERT_AT
+    from stream.broadcast.service import REFUSED_TRANSITION_ALERT_AT
 
     if status is None:
         return Check(

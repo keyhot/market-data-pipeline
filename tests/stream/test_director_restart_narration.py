@@ -23,7 +23,7 @@ history, but it does narrate everything that happens after it arrives.
 
 import pytest
 
-from director import service
+from stream.director import service
 
 
 def _event(event_id, symbol="BTCUSDT"):

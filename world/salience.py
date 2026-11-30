@@ -181,7 +181,7 @@ KNOWN_EVENT_TYPES = frozenset(
         "streak",
         "signal_resolved",
         "model_losing_streak",
-        # stream lifecycle (Sprint 11) — severities in world/stream_events.py
+        # stream lifecycle (Sprint 11) — severities in stream/obs/events.py
         "stream_started",
         "stream_stopped",
         "stream_dropped",
@@ -190,11 +190,11 @@ KNOWN_EVENT_TYPES = frozenset(
         "trader_opened",
         "trader_closed",
         "trader_milestone",
-        # director actions (Sprint 13) — severities in director/events.py
+        # director actions (Sprint 13) — severities in stream/director/events.py
         "scene_switched",
         "commentary_spoken",
         # YouTube broadcast lifecycle (Sprint 14) — severities in
-        # broadcast/events.py; these are what "the stream was actually public"
+        # stream/broadcast/events.py; these are what "the stream was actually public"
         # is measured from (scripts/soak_report.compute_broadcast_uptime).
         "broadcast_created",
         "broadcast_live",

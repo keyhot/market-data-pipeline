@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from director.policy import (
+from stream.director.policy import (
     DirectorAction,
     DirectorConfig,
     DirectorMetrics,
@@ -15,7 +15,7 @@ from director.policy import (
     within_line_budget,
     within_switch_budget,
 )
-from director.service import _apply, director_muted
+from stream.director.service import _apply, director_muted
 
 BASE = datetime(2026, 8, 3, 12, 0, tzinfo=timezone.utc)
 

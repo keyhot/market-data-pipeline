@@ -9,7 +9,7 @@ Prereqs:
      `.env` (or export them in the shell that runs this script).
 
 Run:
-    poetry run python scripts/youtube_oauth_setup.py
+    poetry run python -m stream.broadcast.oauth_setup
 
 The script opens a browser, you consent, and the refresh token is printed.
 Copy it into `.env` as `YOUTUBE_OAUTH_REFRESH_TOKEN=...`. The token is **never**
@@ -37,14 +37,14 @@ def _load_env_file(path: Path) -> None:
 
 
 def main() -> int:
-    _load_env_file(Path(__file__).resolve().parents[1] / ".env")
+    _load_env_file(Path(__file__).resolve().parents[2] / ".env")
 
     cid = os.environ.get("YOUTUBE_OAUTH_CLIENT_ID")
     secret = os.environ.get("YOUTUBE_OAUTH_CLIENT_SECRET")
     if not (cid and secret):
         print(
             "YOUTUBE_OAUTH_CLIENT_ID and YOUTUBE_OAUTH_CLIENT_SECRET must be set "
-            "(in .env or exported). See scripts/youtube_oauth_setup.py docstring.",
+            "(in .env or exported). See stream/broadcast/oauth_setup.py docstring.",
             file=sys.stderr,
         )
         return 2

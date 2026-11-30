@@ -84,7 +84,7 @@ def test_event_spools_are_isolated_from_the_checkout():
 
 def test_a_stream_event_recorded_offline_lands_in_the_isolated_spool():
     import storage.db as db
-    from world import stream_events
+    from stream.obs import events as stream_events
 
     with pytest.raises(RuntimeError):
         db.get_pool()

@@ -4,8 +4,8 @@ invariant keeps every character covered for every event type it might react to."
 
 import random
 
-from director.commentary import line_for
-from director.phrases import PHRASES
+from stream.director.commentary import line_for
+from stream.director.phrases import PHRASES
 from world.salience import KNOWN_EVENT_TYPES
 
 # The director's own actions (Task 7) are not things characters comment on —

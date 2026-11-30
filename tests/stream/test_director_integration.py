@@ -6,8 +6,8 @@ unlike tests/integration/ which auto-skips without Postgres.)"""
 
 from datetime import datetime, timedelta, timezone
 
-from director.policy import DirectorConfig, DirectorMetrics, DirectorState, tick
-from director.service import _apply
+from stream.director.policy import DirectorConfig, DirectorMetrics, DirectorState, tick
+from stream.director.service import _apply
 
 BASE = datetime(2026, 8, 3, 12, 0, tzinfo=timezone.utc)
 

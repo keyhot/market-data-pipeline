@@ -192,7 +192,7 @@ def test_cold_start_not_streaming_starts_stream():
 
 # --- B10: standby card instead of a frozen frame ---
 
-from stream.scene import SCENE_CHART, SCENE_STANDBY  # noqa: E402
+from stream.obs.scene import SCENE_CHART, SCENE_STANDBY  # noqa: E402
 
 
 def _switches(actions):
@@ -883,8 +883,8 @@ def test_a_reconnect_reacts_more_quietly_than_the_stream_going_down():
     a reconnect's 3.0 rendered tier 2 ("major") — a 2.5s blink that had already
     healed itself swelling harder than the stream actually stopping. That is
     KI-019's shape: the number was right and what it rendered as was not."""
+    from stream.obs.events import SEVERITIES
     from world.state import severity_tier
-    from world.stream_events import SEVERITIES
 
     reconnected = severity_tier("stream_reconnected", SEVERITIES["stream_reconnected"])
     stopped = severity_tier("stream_stopped", SEVERITIES["stream_stopped"])
@@ -973,7 +973,7 @@ def test_an_unreachable_obs_at_startup_is_still_a_drop():
         "program_scene=", id="the_runner_seeds_the_card_from_what_obs_is_showing",
     ),
     # The shard `world-room` sits on is deployment config, not a constant — if
-    # stream/scene.py's sharding changes, this must change with it.
+    # stream/obs/scene.py's sharding changes, this must change with it.
     pytest.param(
         "WATCHDOG_RENDERER_HOST",
         id="the_runner_reads_the_on_air_shard_from_the_environment",
@@ -1338,7 +1338,7 @@ def test_the_next_tick_retries_a_refresh_that_failed(monkeypatch):
     """End to end: decide, fail, retry once — and still only once at a time.
 
     `record_stream_event` is stubbed with a spy. Unstubbed, the real `record`
-    action reached the suite's DB refusal, which `world/stream_events.py`
+    action reached the suite's DB refusal, which `stream/obs/events.py`
     swallows (the cooldown check fails open, the append is spooled), so a drop
     recorded a second time by the retry left no trace the test could see."""
     from stream import watchdog as wd
@@ -1428,7 +1428,7 @@ def test_end_to_end_a_permanently_failing_press_stops_hammering(
     Counted at every step the hammering has: the offers `tick` makes, the
     presses, the clients built and the failures logged. `record_stream_event`
     is stubbed with a spy; unstubbed, the real `record` action reached the
-    suite's DB refusal, which `world/stream_events.py` swallows, and the
+    suite's DB refusal, which `stream/obs/events.py` swallows, and the
     outage's record went unseen."""
     from stream import watchdog as wd
 
@@ -1612,7 +1612,7 @@ def test_failures_do_not_carry_across_visits():
 def test_the_room_scene_in_config_is_the_scene_the_spec_puts_it_in():
     """Both sides of the seam: the scenes the rule treats as "room on air" must
     be exactly the scenes stream_scene.py puts `renderer_source` in."""
-    from stream import scene as stream_scene
+    from stream.obs import scene as stream_scene
 
     config = WatchdogConfig()
     holding = {

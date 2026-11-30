@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from broadcast import service
-from broadcast.policy import BroadcastConfig, BroadcastState
+from stream.broadcast import service
+from stream.broadcast.policy import BroadcastConfig, BroadcastState
 
 BASE = datetime(2026, 8, 10, 12, 0, tzinfo=timezone.utc)
 CFG = BroadcastConfig(grace_seconds=30, create_backoff_seconds=120)
@@ -84,7 +84,7 @@ def test_missing_stream_title_is_logged_loudly(caplog):
         def find_stream(self, title):
             return None
 
-    with caplog.at_level(logging.WARNING, logger="broadcast.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.broadcast.service"):
         state = service.fetch_yt_state(NoStream(), _state(), CFG)
     assert state["stream"] is None
     messages = [r.getMessage() for r in caplog.records]
@@ -131,12 +131,12 @@ def test_repeated_refused_transitions_log_one_traceback_then_one_error(caplog):
     streak escalates exactly once, at ERROR, naming the count."""
     state = _state()
     client = Refusing(broadcasts=[{"id": "b1", "lifecycle": "ready"}])
-    with caplog.at_level("INFO", logger="broadcast.service"):
+    with caplog.at_level("INFO", logger="stream.broadcast.service"):
         for _ in range(service.REFUSED_TRANSITION_ALERT_AT + 5):
             service.apply(
                 [("transition_live", "b1")], state, client, lambda e: None, CFG, BASE
             )
-    ours = [r for r in caplog.records if r.name == "broadcast.service"]
+    ours = [r for r in caplog.records if r.name == "stream.broadcast.service"]
     with_traceback = [r for r in ours if r.exc_info]
     errors = [r for r in ours if r.levelname == "ERROR"]
     assert len(with_traceback) == 1
@@ -152,7 +152,7 @@ def test_a_successful_transition_resets_the_refusal_streak(caplog):
             [("transition_live", "b1")], state, client, lambda e: None, CFG, BASE
         )
 
-    with caplog.at_level("INFO", logger="broadcast.service"):
+    with caplog.at_level("INFO", logger="stream.broadcast.service"):
         for _ in range(3):
             go_live(Refusing())
         go_live(FakeYouTubeClient())
@@ -160,7 +160,7 @@ def test_a_successful_transition_resets_the_refusal_streak(caplog):
         go_live(Refusing())
     # A new streak is a new fact: it gets its traceback again.
     tracebacks = [
-        r for r in caplog.records if r.name == "broadcast.service" and r.exc_info
+        r for r in caplog.records if r.name == "stream.broadcast.service" and r.exc_info
     ]
     assert len(tracebacks) == 2
 
@@ -182,7 +182,7 @@ def test_a_go_live_by_auto_start_ends_the_refusal_streak(caplog):
         "id": "s1", "status": "active"}}
     live = {"broadcast": {"id": "b1", "lifecycle": "live"}, "stream": {
         "id": "s1", "status": "active"}}
-    with caplog.at_level("INFO", logger="broadcast.service"):
+    with caplog.at_level("INFO", logger="stream.broadcast.service"):
         now = BASE
         service.tick_once(waiting, True, state, CFG, now, apply_with(refusing))
         for _ in range(5):
@@ -195,7 +195,7 @@ def test_a_go_live_by_auto_start_ends_the_refusal_streak(caplog):
             service.apply(
                 [("transition_live", "b2")], state, refusing, lambda e: None, CFG, now
             )
-    ours = [r for r in caplog.records if r.name == "broadcast.service"]
+    ours = [r for r in caplog.records if r.name == "stream.broadcast.service"]
     assert len([r for r in ours if r.exc_info]) == 2
     # Counted from the new streak's start: exactly one ERROR, at the threshold.
     assert len([r for r in ours if r.levelname == "ERROR"]) == 1
@@ -368,7 +368,7 @@ def test_run_survives_a_failing_obs_probe(caplog):
     def on_status(**status):
         reported.append(status)
 
-    with caplog.at_level(logging.WARNING, logger="broadcast.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.broadcast.service"):
         service.run(
             fetch_yt_state=fetch,
             obs_probe=broken_probe,
@@ -387,7 +387,7 @@ def test_run_survives_a_failing_obs_probe(caplog):
     # Counted: the tick was reported, as one consecutive failure.
     assert [s["consecutive_tick_failures"] for s in reported] == [1]
     # Swallowed, but not silently: one warning, carrying the probe's error.
-    ours = [r for r in caplog.records if r.name == "broadcast.service"]
+    ours = [r for r in caplog.records if r.name == "stream.broadcast.service"]
     assert [r.getMessage() for r in ours] == ["broadcast_tick_failed"]
     assert ours[0].error == "obs unreachable"
 
@@ -554,7 +554,7 @@ def test_an_unwritable_status_never_stops_the_manager(monkeypatch, tmp_path, cap
         reported.append(status)
         service.write_status(**status)
 
-    with caplog.at_level(logging.WARNING, logger="broadcast.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.broadcast.service"):
         service.run(
             fetch_yt_state=lambda state: {"broadcast": None, "stream": None},
             obs_probe=lambda: True,
@@ -576,7 +576,7 @@ def test_an_unwritable_status_never_stops_the_manager(monkeypatch, tmp_path, cap
     ] * 2, f"one failed mkdir of {blocker} per tick: {under_given}"
     assert all(isinstance(exc, OSError) for _op, _target, exc in under_given)
     # Swallowed, but not silently.
-    ours = [r for r in caplog.records if r.name == "broadcast.service"]
+    ours = [r for r in caplog.records if r.name == "stream.broadcast.service"]
     assert [r.getMessage() for r in ours] == ["broadcast status not written"] * 2
     assert all(str(blocker) in r.error for r in ours)
     # Nothing was redirected to the default path.

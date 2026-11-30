@@ -5,8 +5,8 @@ build shapes + the JSONL spool that survives a Postgres outage."""
 
 from datetime import datetime, timezone
 
-from broadcast import events as broadcast_events
-from broadcast.events import (
+from stream.broadcast import events as broadcast_events
+from stream.broadcast.events import (
     BROADCAST_EVENT_TYPES,
     build_broadcast_created,
     build_broadcast_ended,

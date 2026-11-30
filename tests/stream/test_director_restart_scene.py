@@ -27,8 +27,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from director import service
-from director.policy import DirectorAction, DirectorConfig
+from stream.director import service
+from stream.director.policy import DirectorAction, DirectorConfig
 
 NOW = datetime(2026, 8, 21, 1, 0, tzinfo=timezone.utc)
 

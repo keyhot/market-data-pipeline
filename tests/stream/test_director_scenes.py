@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from director.policy import DirectorConfig, DirectorState
-from director.scenes import choose_scene
+from stream.director.policy import DirectorConfig, DirectorState
+from stream.director.scenes import choose_scene
 
 BASE = datetime(2026, 8, 3, 12, 0, tzinfo=timezone.utc)
 

@@ -22,10 +22,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from director import service
-from director.policy import DirectorAction, DirectorConfig, DirectorState
-from director.scenes import DIRECTOR_SCENES, choose_scene
-from stream.scene import SCENE_STANDBY, scenes_spec
+from stream.director import service
+from stream.director.policy import DirectorAction, DirectorConfig, DirectorState
+from stream.director.scenes import DIRECTOR_SCENES, choose_scene
+from stream.obs.scene import SCENE_STANDBY, scenes_spec
 
 BASE = datetime(2026, 8, 22, 3, 0, tzinfo=timezone.utc)
 

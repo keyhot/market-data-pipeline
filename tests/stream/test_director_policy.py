@@ -3,7 +3,7 @@ no OBS, no Piper, no clock, no DB. These tests pin that purity."""
 
 from datetime import datetime, timezone
 
-from director.policy import DirectorConfig, DirectorState, tick
+from stream.director.policy import DirectorConfig, DirectorState, tick
 
 BASE = datetime(2026, 8, 3, 12, 0, tzinfo=timezone.utc)
 

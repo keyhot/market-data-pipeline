@@ -8,8 +8,8 @@ the network. OAuth is fail-closed: the manager refuses to boot without
 
 import pytest
 
-from broadcast.policy import BroadcastConfig, BroadcastState, tick
-from broadcast.youtube_client import (
+from stream.broadcast.policy import BroadcastConfig, BroadcastState, tick
+from stream.broadcast.youtube_client import (
     MissingOAuth,
     credentials_from_env,
     map_broadcast,
@@ -108,7 +108,7 @@ def _client_with(api):
     """A YouTubeLiveClient wired to a fake API — bypasses __init__ so no OAuth,
     no googleapiclient, no network, while still exercising the real methods
     (the seam is exactly where this project's bugs have hidden)."""
-    from broadcast.youtube_client import YouTubeLiveClient
+    from stream.broadcast.youtube_client import YouTubeLiveClient
 
     client = object.__new__(YouTubeLiveClient)
     client._yt = type("Yt", (), {"liveBroadcasts": lambda self: api})()

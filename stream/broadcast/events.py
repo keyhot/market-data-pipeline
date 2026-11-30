@@ -9,12 +9,12 @@ pushed for ~4h with no active broadcast. This log is the difference between
 "the encoder was up" and "the stream was public", and the soak report reports
 both side by side rather than letting the flattering one stand in for the other.
 
-Mirrors director/events.py's JSONL-spool pattern — including its post-KI-011
+Mirrors stream/director/events.py's JSONL-spool pattern — including its post-KI-011
 shape, where a poison spooled row can never block a fresh event from being
 appended (a wedged spool must not be able to make an uptime report lie).
 
 **Who emits these:** the `("record", event_type, payload)` actions returned by
-``broadcast.policy.tick``, applied by the A4 runner. The runner must NOT
+``stream.broadcast.policy.tick``, applied by the A4 runner. The runner must NOT
 synthesize its own ``broadcast_created`` when it performs ``create_and_bind`` —
 ``tick`` records it on the following pass, when the lifecycle it observes goes
 ``None -> ready``. Doing both would write two rows per create.
@@ -80,7 +80,7 @@ BUILDERS = {
 
 def build_from_action(event_type: str, payload: dict, occurred_at=None) -> dict:
     """Turn a `("record", event_type, payload)` action from
-    ``broadcast.policy.tick`` into a world event. Keeps the runner (A4) free of
+    ``stream.broadcast.policy.tick`` into a world event. Keeps the runner (A4) free of
     any knowledge of event shapes."""
     payload = dict(payload or {})
     broadcast_id = payload.pop("broadcast_id", None)

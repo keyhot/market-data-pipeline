@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from world import stream_events
+from stream.obs import events as stream_events
 from world.salience import KNOWN_EVENT_TYPES
 
 

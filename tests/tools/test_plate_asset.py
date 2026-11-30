@@ -67,7 +67,7 @@ def _is_schematic_ink(pixel):
 
 
 def test_the_plate_is_exactly_the_browser_source_size():
-    """1920x960 matches `_world_focus` in stream/scene.py. A plate of
+    """1920x960 matches `_world_focus` in stream/obs/scene.py. A plate of
     any other size makes every measured anchor in the manifest a lie."""
     with Image.open(PLATE) as im:
         assert im.size == (1920, 960)

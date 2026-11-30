@@ -188,7 +188,7 @@ class YouTubeLiveClient:
     def update_video_snippet(self, video_id: str, snippet: dict) -> None:
         """`videos.update(part=snippet)` REPLACES the snippet and requires
         `title` + `categoryId` — so the caller sends it whole (see
-        `broadcast.metadata.build_snippet`). One call carries title,
+        `stream.broadcast.metadata.build_snippet`). One call carries title,
         description, tags and category; tags don't exist on the broadcast
         resource. 50 quota units."""
         self._yt.videos().update(

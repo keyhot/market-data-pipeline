@@ -10,8 +10,8 @@ advances it, so no test waits and none reads the wall clock.
 
 from datetime import datetime, timedelta, timezone
 
-from director import service
-from director.policy import DirectorConfig
+from stream.director import service
+from stream.director.policy import DirectorConfig
 
 T0 = datetime(2026, 11, 18, 12, 0, tzinfo=timezone.utc)
 CFG = DirectorConfig()

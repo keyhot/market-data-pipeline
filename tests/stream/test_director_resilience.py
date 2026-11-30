@@ -10,8 +10,8 @@ import logging
 
 import pytest
 
-from director import service
-from director.policy import DirectorAction
+from stream.director import service
+from stream.director.policy import DirectorAction
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def test_a_failing_tick_names_the_exception(quiet_loop, caplog):
     def boom():
         raise RuntimeError("obs socket is closed")
 
-    with caplog.at_level(logging.WARNING, logger="director.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.director.service"):
         _run(boom, max_ticks=1)
 
     text = " ".join(record.getMessage() for record in caplog.records)
@@ -52,7 +52,7 @@ def test_a_failing_tick_names_the_exception(quiet_loop, caplog):
 
 
 def test_a_failing_tick_keeps_the_traceback(quiet_loop, caplog):
-    with caplog.at_level(logging.WARNING, logger="director.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.director.service"):
         _run(lambda: (_ for _ in ()).throw(ValueError("nope")), max_ticks=1)
 
     assert any(r.exc_info for r in caplog.records), "no traceback attached"
@@ -95,7 +95,7 @@ def test_sustained_failure_exits_so_systemd_rebuilds_everything(quiet_loop, capl
         calls.append(1)
         raise RuntimeError("dead socket")
 
-    with caplog.at_level(logging.ERROR, logger="director.service"):
+    with caplog.at_level(logging.ERROR, logger="stream.director.service"):
         code = _run(boom, max_ticks=500)
 
     assert code == 2
@@ -107,7 +107,7 @@ def test_the_director_says_it_is_alive_where_someone_will_see_it(quiet_loop, cap
     """`systemctl status` said `active` for 25 hours of nothing, and the
     per-tick counters were DEBUG. A periodic INFO line is the signal that would
     have shown a human the show had stopped."""
-    with caplog.at_level(logging.INFO, logger="director.service"):
+    with caplog.at_level(logging.INFO, logger="stream.director.service"):
         _run(lambda: {"recent": []}, max_ticks=service.HEARTBEAT_TICKS)
 
     beats = [r for r in caplog.records if "alive" in r.getMessage().lower()]
@@ -124,7 +124,7 @@ def test_main_propagates_the_give_up_code(monkeypatch):
     monkeypatch.setattr(
         service, "_fetch_world_state", lambda url: {"recent": []}
     )
-    from scripts import stream_ctl
+    from stream.obs import control as stream_ctl
 
     monkeypatch.setattr(stream_ctl, "make_client", lambda *a, **k: object())
     assert service.main() == 2

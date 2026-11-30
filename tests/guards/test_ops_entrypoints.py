@@ -12,6 +12,11 @@ table below is the repo's record of what they run (verified 2026-10-22 against
 `systemctl --user cat` / `crontab -l` / docker-compose.yml). A host-only test
 cross-checks that table against the real unit files when they exist.
 
+Restructure P3: the stream group lives under stream/ and the four stream units
+will run `python -m stream.<x>` once the owner edits them. Until then the old
+paths below are one-file shims (SHIMS), pinned here to run the same `main()`;
+they go in P11. The new module forms are pinned too (MODULE_ENTRYPOINTS).
+
 Never `--help` the watchdog, director or broadcast service here: the watchdog has
 no argparse, so any argv would start its real OBS loop. They get the import probe.
 """
@@ -53,13 +58,30 @@ HELP_SAFE = (
     "scripts/soak_report.py",
     "scripts/prepare_plate.py",
 )
+# Old live paths that became one-file shims over the stream group (P3; removed in
+# P11, after the owner edits the units): old path -> the module that now holds it.
+SHIMS = {
+    "scripts/stream_watchdog.py": "stream.watchdog",
+    "scripts/stream_ctl.py": "stream.obs.control",
+    "scripts/music_bed.py": "stream.music.bed",
+    "director/service.py": "stream.director.service",
+    "broadcast/service.py": "stream.broadcast.service",
+}
+# What the stream units run after the owner's edit (`python -m <package>`, run from
+# the repo root, which is the units' WorkingDirectory).
+MODULE_ENTRYPOINTS = {
+    "stream.director": "stream-director.service",
+    "stream.broadcast": "stream-broadcast.service",
+    "stream.music": "stream-music.service",
+    "stream.watchdog": "stream-watchdog.service",
+}
 # scripts/ files that became thin wrappers over stream/ and tools/.
 WRAPPERS = {
-    "scripts/stream_watchdog.py": "stream.watchdog",
     "scripts/soak_report.py": "stream.soak_report",
     "scripts/measure_chair.py": "tools.measure_chair",
     "scripts/prepare_plate.py": "tools.prepare_plate",
-    "scripts/stream_scene.py": "stream.scene",
+    "scripts/stream_scene.py": "stream.obs.scene",
+    **SHIMS,
 }
 
 _PROBE = """
@@ -151,7 +173,7 @@ def test_scripts_wrapper_stays_thin(script):
 def test_importing_the_old_dotted_path_yields_the_real_module(script, module):
     import importlib
 
-    old = importlib.import_module("scripts." + Path(script).stem)
+    old = importlib.import_module(script.removesuffix(".py").replace("/", "."))
     assert old is importlib.import_module(module)
 
 
@@ -206,11 +228,17 @@ runpy.run_path({script!r}, run_name="__main__")
 @pytest.mark.parametrize(
     "script, module, exit_code",
     [
-        # main() returns None in both; the wrappers call it bare, as before.
+        # main() returns None in these; the wrappers call it bare, as before.
         ("scripts/stream_watchdog.py", "stream.watchdog", 0),
         ("scripts/soak_report.py", "stream.soak_report", 0),
+        ("scripts/music_bed.py", "stream.music.bed", 0),
         # `raise SystemExit(main())`: main's return value is the exit status.
         ("scripts/measure_chair.py", "tools.measure_chair", 3),
+        # P3 shims: `sys.exit(main())`, so the unit sees the real exit code (the
+        # director and the broadcast manager exit 2 to make systemd restart them).
+        ("scripts/stream_ctl.py", "stream.obs.control", 3),
+        ("director/service.py", "stream.director.service", 3),
+        ("broadcast/service.py", "stream.broadcast.service", 3),
     ],
 )
 def test_running_the_wrapper_as_a_script_calls_main_with_its_exit_status(
@@ -229,3 +257,156 @@ def test_running_the_wrapper_as_a_script_calls_main_with_its_exit_status(
     )
     assert "MAIN-CALLED" in result.stdout, result.stderr
     assert result.returncode == exit_code, result.stderr
+
+
+@pytest.mark.parametrize("script", sorted(SHIMS))
+def test_a_shim_says_who_it_waits_for_and_when_it_goes(script):
+    source = (REPO / script).read_text()
+    assert "removed in P11" in source, f"{script}: say when the shim goes"
+    assert "Shim until the owner edits" in source, f"{script}: name the owner edit"
+
+
+# The stream units' new command, `python -m <package>` from the repo root. Never run a
+# real main() here: it would start OBS, the network or the database. The first probe
+# only imports the entry module; the second stubs `main` on the module the package
+# calls and runs the package as `__main__`, with the network, Popen and exec refused.
+_MODULE_IMPORT_PROBE = """
+import importlib, socket
+
+def _no_network(*args, **kwargs):
+    raise AssertionError("network access while importing an entry point")
+
+socket.socket.connect = _no_network
+socket.create_connection = _no_network
+socket.getaddrinfo = _no_network
+entry = importlib.import_module({package!r} + ".__main__") if {has_main} else (
+    importlib.import_module({package!r}))
+assert callable(entry.main), "no callable main() behind " + {package!r}
+"""
+
+_MODULE_MAIN_PROBE = """
+import importlib, os, runpy, socket, subprocess, sys
+
+def _blocked(*args, **kwargs):
+    raise AssertionError("a real side effect while probing python -m {package}")
+
+socket.socket.connect = _blocked
+socket.create_connection = _blocked
+socket.getaddrinfo = _blocked
+subprocess.Popen = _blocked
+for _name in [n for n in dir(os) if n.startswith(("exec", "spawn", "posix_spawn"))]:
+    setattr(os, _name, _blocked)
+
+impl = importlib.import_module({module!r})
+
+def _stub(*args, **kwargs):
+    print("MAIN-CALLED")
+    return 3
+
+impl.main = _stub
+runpy.run_module({package!r}, run_name="__main__", alter_sys=True)
+"""
+
+
+@pytest.mark.parametrize("package", sorted(MODULE_ENTRYPOINTS))
+def test_module_entrypoint_imports_and_exposes_main_without_side_effects(package):
+    has_main = (REPO / package.replace(".", "/") / "__main__.py").is_file()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _MODULE_IMPORT_PROBE.format(package=package, has_main=has_main),
+        ],
+        cwd=REPO,
+        env=_neutral_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "", "an entry point must print nothing on import"
+
+
+@pytest.mark.parametrize(
+    "package, module, exit_code",
+    [
+        # `sys.exit(main())`: main's return value is the exit status (2 = restart me)
+        ("stream.director", "stream.director.service", 3),
+        ("stream.broadcast", "stream.broadcast.service", 3),
+        # the music bed's main() returns None and raises SystemExit itself
+        ("stream.music", "stream.music.bed", 0),
+    ],
+)
+def test_running_the_package_as_a_module_calls_main_with_its_exit_status(
+    package, module, exit_code
+):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _MODULE_MAIN_PROBE.format(package=package, module=module),
+        ],
+        cwd=REPO,
+        env=_neutral_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert "MAIN-CALLED" in result.stdout, result.stderr
+    assert result.returncode == exit_code, result.stderr
+
+
+@pytest.mark.parametrize(
+    "module, option",
+    [("stream.music", "--poll-seconds"), ("stream.obs.control", "--help")],
+)
+def test_the_new_cli_entry_points_print_their_help_from_the_repo_root(module, option):
+    result = subprocess.run(
+        [sys.executable, "-m", module, "--help"],
+        cwd=REPO,
+        env=_neutral_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert option in result.stdout
+
+
+_DISABLED_PROBE = """
+import os, runpy, socket, subprocess
+
+def _blocked(*args, **kwargs):
+    raise AssertionError("a real side effect while a disabled service starts")
+
+socket.socket.connect = _blocked
+socket.create_connection = _blocked
+socket.getaddrinfo = _blocked
+subprocess.Popen = _blocked
+os.environ[{flag!r}] = "0"
+runpy.run_module({package!r}, run_name="__main__", alter_sys=True)
+"""
+
+
+@pytest.mark.parametrize(
+    "package, flag",
+    [
+        ("stream.director", "DIRECTOR_ENABLED"),
+        ("stream.broadcast", "BROADCAST_ENABLED"),
+    ],
+)
+def test_a_disabled_service_started_through_its_package_exits_clean_without_io(
+    package, flag
+):
+    """The real `main()` runs end to end: it logs that it is off and returns 0, before
+    any OBS, YouTube, database or network call."""
+    result = subprocess.run(
+        [sys.executable, "-c", _DISABLED_PROBE.format(package=package, flag=flag)],
+        cwd=REPO,
+        env={**_neutral_env(), "DATABASE_URL": "postgresql://nobody:x@127.0.0.1:1/none"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "disabled" in result.stdout.lower(), result.stdout + result.stderr

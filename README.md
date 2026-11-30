@@ -75,10 +75,7 @@ show. The mood comes from recent events in the log.*
 | `scheduler/` | Timed background jobs that ingest the watchlist, plus market-hours rules. |
 | `world/` | The core idea: salience rules, event types, the resolver, `project_state()`, and the room's visual rules. |
 | `model/` | LightGBM features, training, backtest and prediction, plus the research experiments. |
-| `director/` | Scene switching and commentary from phrase banks, with optional text-to-speech. |
-| `stream/` | The stream watchdog, the OBS scene spec and the uptime (soak) report. |
-| `broadcast/` | The YouTube Live broadcast lifecycle. |
-| `music/` | The music bed's credits manifest and player. |
+| `stream/` | The live stream: `director/` (scene switching and commentary, optional text-to-speech), `broadcast/` (the YouTube Live lifecycle), `music/` (the music bed's credits manifest and player), `obs/` (OBS control, the scene spec and the stream-event writer), the watchdog and the uptime (soak) report. |
 | `alerts/` | Rules and a mailer that put failures in front of a person. |
 | `schemas/` | Response and enum types shared by the API. |
 | `config/` | The watchlist, logging, the freqtrade dry-run config and music credits. |

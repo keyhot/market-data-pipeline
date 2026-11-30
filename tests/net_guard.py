@@ -84,7 +84,7 @@ import psycopg
 
 # Loopback ports where a service of this host listens, and what it is. The
 # first five are this repo's own (docker-compose.yml, .env.example,
-# config/freqtrade/config.json, scripts/stream_ctl.py, .github/workflows/ci.yml);
+# config/freqtrade/config.json, stream/obs/control.py, .github/workflows/ci.yml);
 # the rest are other services `ss -ltn` showed on the development host.
 LIVE_SERVICES = {
     5432: "the live Postgres",

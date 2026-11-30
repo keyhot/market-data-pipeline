@@ -8,8 +8,10 @@ What it does:
      any depth (module level, function level, TYPE_CHECKING), resolving relative
      imports and the bare sibling imports that scripts/ uses through sys.path.
   2. Map each file to a group by path (GROUP_BY_PREFIX; the P0 layout still has the
-     old directories, which map to the group they join: director/ broadcast/ music/ ->
-     stream, alerts/ -> ops, config/ + schemas/ -> core). A file with no group fails.
+     old directories, which map to the group they join: alerts/ -> ops, config/ +
+     schemas/ -> core; after P3 director/ and broadcast/ hold only the one-file
+     shim of the live unit path and still count as stream). A file with no group
+     fails.
   3. Rule A: core imports nothing internal.
      Rule B: a cross-group import must go in an allowed direction (ALLOWED_DIRECTIONS)
      and must target `<group>.public` (or any `core.*`).
@@ -60,10 +62,12 @@ GROUP_BY_PREFIX = [
     ("scripts/", "scripts"),
     ("tools/", "tools"),
     ("tests/", "tests"),
-    # P0 layout: old directories that join a group (the code moves in P3, P5, P7)
+    # P3: director/ and broadcast/ keep only `service.py`, the shim of the live unit
+    # path (the code is stream/director/ and stream/broadcast/); removed in P11.
+    # music/ is gone: its package moved to stream/music/ (no shim, no unit ran it).
     ("director/", "stream"),
     ("broadcast/", "stream"),
-    ("music/", "stream"),
+    # P0 layout: old directories that join a group (the code moves in P5, P7)
     ("alerts/", "ops"),
     ("config/", "core"),
     ("schemas/", "core"),
@@ -315,21 +319,13 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("api/routers/world.py", "world.visuals", "V9", "P9", ""),
     ("api/templating.py", "world.state", "V9", "P9", ""),
     ("api/templating.py", "world.visuals", "V9", "P9", ""),
-    # V10: stream -> scripts.stream_ctl (rule D)
-    ("broadcast/service.py", "scripts.stream_ctl", "V10", "P3", ""),
-    ("director/service.py", "scripts.stream_ctl", "V10", "P3", ""),
-    ("stream/watchdog.py", "scripts.stream_ctl", "V10", "P3", ""),
     # V11: broadcast/director events -> storage.postgres_store
-    ("broadcast/events.py", "storage.postgres_store", "V11", "P8", ""),
-    ("director/events.py", "storage.postgres_store", "V11", "P8", ""),
+    ("stream/broadcast/events.py", "storage.postgres_store", "V11", "P8", ""),
+    ("stream/director/events.py", "storage.postgres_store", "V11", "P8", ""),
     # V12: broadcast.service -> storage.postgres_store
-    ("broadcast/service.py", "storage.postgres_store", "V12", "P8", ""),
-    # V13: -> world.stream_events (moves to stream/obs/events.py)
-    ("scripts/stream_ctl.py", "world.stream_events", "V13", "P3", ""),
-    ("stream/soak_report.py", "world.stream_events", "V13", "P3", ""),
-    ("stream/watchdog.py", "world.stream_events", "V13", "P3", ""),
+    ("stream/broadcast/service.py", "storage.postgres_store", "V12", "P8", ""),
     # V14: alerts.rules -> broadcast.service constant
-    ("alerts/rules.py", "broadcast.service", "V14", "P9", ""),
+    ("alerts/rules.py", "stream.broadcast.service", "V14", "P9", ""),
     # V16: stream.soak_report -> storage.postgres_store
     ("stream/soak_report.py", "storage.postgres_store", "V16", "P8", ""),
     # V17: stream.soak_report -> world.state
@@ -339,10 +335,10 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("ingestion/binance_ws.py", "storage.writes", "V18", "P8", ""),
     # V19: storage.liquidation_store -> ingestion.liquidations (the package cycle)
     ("storage/liquidation_store.py", "ingestion.liquidations", "V19", "P6", ""),
-    # V20: world -> storage.postgres_store
+    # V20: world -> storage.postgres_store (stream/obs/events.py: ex world)
+    ("stream/obs/events.py", "storage.postgres_store", "V20", "P8", ""),
     ("world/events.py", "storage.postgres_store", "V20", "P8", ""),
     ("world/resolver.py", "storage.postgres_store", "V20", "P8", ""),
-    ("world/stream_events.py", "storage.postgres_store", "V20", "P8", ""),
     ("world/trader_events.py", "storage.postgres_store", "V20", "P8", ""),
     # V21: scheduler -> storage / ingestion / world / model.predict
     ("scheduler/jobs.py", "ingestion.event_fetcher", "V21", "P9", ""),
@@ -444,7 +440,8 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("scripts/backfill_world_events.py", "ingestion.binance_provider", "V26", "P9", ""),
     ("scripts/backfill_world_events.py", "storage.postgres_store", "V26", "P8", ""),
     ("scripts/backfill_world_events.py", "world.salience", "V26", "P9", ""),
-    ("scripts/capture_scenes.py", "stream.scene", "V26", "P5", ""),
+    ("scripts/capture_scenes.py", "stream.obs.control", "V26", "P5", ""),
+    ("scripts/capture_scenes.py", "stream.obs.scene", "V26", "P5", ""),
     ("scripts/capture_scenes.py", "world.state", "V26", "P5", ""),
     ("scripts/check_parity.py", "storage.postgres_store", "V26", "P8", ""),
     (
@@ -463,9 +460,7 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ),
     ("scripts/liquidation_recorder.py", "storage.liquidation_store", "V26", "P11", ""),
     ("scripts/measure_chair.py", "tools.measure_chair", "V26", "P10", ""),
-    ("scripts/music_bed.py", "music.library", "V26", "P11", ""),
-    ("scripts/music_bed.py", "music.player", "V26", "P11", ""),
-    ("scripts/music_bed.py", "storage.postgres_store", "V26", "P11", ""),
+    ("scripts/music_bed.py", "stream.music.bed", "V26", "P11", ""),
     ("scripts/ops_alert.py", "alerts.mailer", "V26", "P11", ""),
     ("scripts/ops_alert.py", "alerts.rules", "V26", "P11", ""),
     (
@@ -477,9 +472,10 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ),
     ("scripts/prepare_plate.py", "tools.prepare_plate", "V26", "P10", ""),
     ("scripts/soak_report.py", "stream.soak_report", "V26", "P10", ""),
-    ("scripts/stream_ctl.py", "stream.scene", "V26", "P11", ""),
-    ("scripts/stream_scene.py", "stream.scene", "V26", "P10", ""),
+    ("scripts/stream_ctl.py", "stream.obs.control", "V26", "P11", ""),
+    ("scripts/stream_scene.py", "stream.obs.scene", "V26", "P10", ""),
     ("scripts/stream_watchdog.py", "stream.watchdog", "V26", "P11", ""),
+    ("stream/music/bed.py", "storage.postgres_store", "V26", "P8", ""),
 ]
 
 

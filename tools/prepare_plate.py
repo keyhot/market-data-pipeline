@@ -13,7 +13,7 @@ The resample result depends on the Pillow version; this was authored against
 Three edits, all decided in Docs/world-room-plate.md (vault):
 
 1. **Upscale to 1920x960**, the size of the `world-room` browser source in
-   stream/scene.py::_world_focus. The original is 1456x720 — aspect
+   stream/obs/scene.py::_world_focus. The original is 1456x720 — aspect
    2.0222 against the target's 2.0, so the content is squeezed ~1.1%
    horizontally. Not an integer divisor either, so LANCZOS, and the softening
    of the pixel edges is an accepted cost recorded in the PR.

@@ -8,7 +8,7 @@ and advances it itself. Now-playing is authoritative on this side because it is
 the only side that knows.
 
 Everything here is pure: `tick()` takes the state and OBS's answer and returns
-the next state plus what to do. The runner in `scripts/music_bed.py` owns the
+the next state plus what to do. The runner in `stream/music/bed.py` owns the
 socket, the clock and the retries.
 """
 
@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from music.library import Track, shuffled
+from stream.music.library import Track, shuffled
 
 # OBS media states that mean "this track is over, put on the next one". ERROR is
 # in the list on purpose: an unreadable file must not wedge the bed forever, and

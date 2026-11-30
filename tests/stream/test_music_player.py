@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from music.library import Track, shuffled
-from music.player import (
+from stream.music.library import Track, shuffled
+from stream.music.player import (
     BUSY_STATES,
     FINISHED_STATES,
     OVERRUN_GRACE,

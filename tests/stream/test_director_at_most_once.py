@@ -16,8 +16,8 @@ still recorded.
 
 import logging
 
-from director import service
-from director.policy import DirectorAction, DirectorConfig, DirectorState
+from stream.director import service
+from stream.director.policy import DirectorAction, DirectorConfig, DirectorState
 
 
 def _event(event_id, symbol):
@@ -332,7 +332,7 @@ def test_a_failing_partial_recorder_never_masks_the_original_error(caplog):
             raise RuntimeError("db down")
 
     tts = _Tts(fail_on=2)
-    with caplog.at_level(logging.WARNING, logger="director.service"):
+    with caplog.at_level(logging.WARNING, logger="stream.director.service"):
         _run([SEED, NEW], tts, record=bad_record)
 
     msgs = [r.getMessage() for r in caplog.records]

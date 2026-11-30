@@ -2,7 +2,7 @@
 and ``commentary_spoken`` join the world's permanent memory, so the log records
 what the director did and can prove which real event each line reacted to.
 
-Mirrors world/stream_events.py's JSONL-spool pattern — a Postgres outage never
+Mirrors stream/obs/events.py's JSONL-spool pattern — a Postgres outage never
 loses director history. The director flushes the spool on its own tick (any
 call drains the backlog) rather than waiting for the next external event.
 """

@@ -4,8 +4,8 @@ that survives a Postgres outage."""
 
 from datetime import datetime
 
-from director import events as director_events
-from director.events import (
+from stream.director import events as director_events
+from stream.director.events import (
     DIRECTOR_EVENT_TYPES,
     build_commentary_spoken,
     build_scene_switched,
@@ -109,7 +109,7 @@ def test_poison_spool_does_not_block_fresh_events(tmp_path, monkeypatch, caplog)
             "payload": {"scene": "broken", "from": None},
         }) + "\n"
     )
-    import director.events as mod
+    import stream.director.events as mod
 
     captured: list[list[dict]] = []
     raises_left = {"n": 1}
@@ -122,7 +122,7 @@ def test_poison_spool_does_not_block_fresh_events(tmp_path, monkeypatch, caplog)
 
     monkeypatch.setattr(mod, "append_world_events", sometimes)
 
-    with caplog.at_level(logging.WARNING, logger="director.events"):
+    with caplog.at_level(logging.WARNING, logger="stream.director.events"):
         mod.record_director_events(
             [build_scene_switched("world-focus", "chart-focus")],
             spool_path=spool,
@@ -159,7 +159,7 @@ def test_poison_spool_does_not_block_fresh_events(tmp_path, monkeypatch, caplog)
 def test_fresh_events_spool_when_db_unreachable(tmp_path, monkeypatch):
     # Behavioural preservation: a real Postgres-down still spools the FRESH
     # events. KI-011 must not regress this contract.
-    import director.events as mod
+    import stream.director.events as mod
 
     spool = tmp_path / "d.jsonl"
 

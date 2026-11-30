@@ -42,8 +42,8 @@ def tick(state, dir_state, now, config):
     """Pure: given world state + director state + clock, return the action.
     Mutates nothing on ``dir_state``. The runner applies the action and updates
     ``dir_state``."""
-    from director.commentary import lines_for_tick
-    from director.scenes import choose_scene
+    from stream.director.commentary import lines_for_tick
+    from stream.director.scenes import choose_scene
 
     scene = choose_scene(state, dir_state, now, config)
     lines = [] if dir_state.muted else lines_for_tick(state, dir_state, now, config)

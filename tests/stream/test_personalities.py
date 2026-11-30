@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 
 import pytest
 
-from director.commentary import lines_for_tick
-from director.personalities import PERSONALITIES, Personality, reacts_to
-from director.policy import DirectorConfig, DirectorState
+from stream.director.commentary import lines_for_tick
+from stream.director.personalities import PERSONALITIES, Personality, reacts_to
+from stream.director.policy import DirectorConfig, DirectorState
 
 NOW = datetime(2026, 8, 3, 12, 0, tzinfo=timezone.utc)
 

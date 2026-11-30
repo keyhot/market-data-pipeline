@@ -242,9 +242,9 @@ def _report_event_types() -> list[str]:
     """The types the report actually folds — sourced from the registries that
     own them, so adding a stream/broadcast/director event can't leave the
     report silently blind to it."""
-    from broadcast.events import BROADCAST_EVENT_TYPES
-    from director.events import DIRECTOR_EVENT_TYPES
-    from world.stream_events import STREAM_EVENT_TYPES
+    from stream.broadcast.events import BROADCAST_EVENT_TYPES
+    from stream.director.events import DIRECTOR_EVENT_TYPES
+    from stream.obs.events import STREAM_EVENT_TYPES
 
     return sorted(STREAM_EVENT_TYPES | BROADCAST_EVENT_TYPES | DIRECTOR_EVENT_TYPES)
 

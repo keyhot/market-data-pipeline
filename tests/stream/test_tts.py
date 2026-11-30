@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from director.tts import synthesize
+from stream.director.tts import synthesize
 
 
 def test_synthesize_invokes_the_runner_with_voice_and_returns_path(tmp_path):

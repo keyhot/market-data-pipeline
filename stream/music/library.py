@@ -19,8 +19,10 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
+# stream/music/library.py -> repo root is three levels up (core.paths replaces
+# this anchor in P7).
 DEFAULT_MANIFEST = (
-    Path(__file__).resolve().parent.parent / "config" / "music_tracks.json"
+    Path(__file__).resolve().parent.parent.parent / "config" / "music_tracks.json"
 )
 
 

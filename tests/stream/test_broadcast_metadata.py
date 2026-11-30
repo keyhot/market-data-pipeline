@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from broadcast import service
-from broadcast.metadata import (
+from stream.broadcast import service
+from stream.broadcast.metadata import (
     CATEGORY_ID,
     DESCRIPTION_MAX,
     TAGS,
@@ -21,7 +21,7 @@ from broadcast.metadata import (
     build_snippet,
     build_title,
 )
-from broadcast.youtube_client import YouTubeLiveClient
+from stream.broadcast.youtube_client import YouTubeLiveClient
 
 RECORD = {"wins": 6357, "losses": 6170, "since": date(2026, 7, 19), "horizon_bars": 15}
 BASE = datetime(2026, 9, 26, 22, 0, tzinfo=timezone.utc)

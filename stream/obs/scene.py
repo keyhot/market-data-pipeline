@@ -144,7 +144,7 @@ def audio_sources() -> list[dict]:
     spec would have failed at `create_input` the first time anyone set
     STREAM_AUDIO_DIR. It never was set, so nobody found out. `ffmpeg_source`
     plays one file and has no playlist concept, which is what the runner in
-    `scripts/music_bed.py` wants anyway: OBS cannot report which playlist entry
+    `stream/music/bed.py` wants anyway: OBS cannot report which playlist entry
     is playing, so a playlist would make crediting the track impossible.
 
     **One input, not one per scene.** Four independent beds meant four

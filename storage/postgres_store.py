@@ -371,7 +371,7 @@ def get_model_accuracy(
 
 def get_signal_record(interval: str = "1m") -> dict:
     """The model's ALL-TIME record of resolved calls, for the public title
-    (`broadcast.metadata`). Not windowed: the on-air strips show the last 50,
+    (`stream.broadcast.metadata`). Not windowed: the on-air strips show the last 50,
     this is every call ever scored. `since` is the first resolved call's date;
     `horizon_bars` is the latest call's horizon."""
     with get_pool().connection() as conn:

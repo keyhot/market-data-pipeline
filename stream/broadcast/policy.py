@@ -1,8 +1,8 @@
 """Broadcast lifecycle `tick()` (Sprint 14, Task A2).
 
-A pure decision function over YouTube + OBS state — mirrors director/policy.py
+A pure decision function over YouTube + OBS state — mirrors stream/director/policy.py
 so every decision tests with no network, no OAuth, no clock, no DB. The runner
-(broadcast/service.py) calls `tick`, then *applies* the returned actions.
+(stream/broadcast/service.py) calls `tick`, then *applies* the returned actions.
 
 Decision order (each step short-circuits the next where appropriate):
 
@@ -164,7 +164,7 @@ def tick(
       - `("transition_live", broadcast_id)` — runner should call
         `client.transition(id, "live")`.
       - `("record", event_type, payload)` — runner should append a
-        `broadcast_*` world event via `broadcast/events.record_broadcast_events`
+        `broadcast_*` world event via `stream.broadcast.events.record_broadcast_events`
         (A3). `event_type` is one of `broadcast_created` / `broadcast_live` /
         `broadcast_ended`. `payload` is a plain dict.
     """

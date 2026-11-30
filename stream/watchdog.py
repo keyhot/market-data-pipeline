@@ -1,5 +1,5 @@
 """Stream watchdog (Sprint 11): notices OBS or the stream dying and brings it
-back without a human. Detector only — world/stream_events.py is the recorder.
+back without a human. Detector only — stream/obs/events.py is the recorder.
 
 Pure state machine (tick) + thin runner loop, so the logic is tested with no
 OBS, no clock, and no DB. Compose restart policies already self-heal the
@@ -20,9 +20,9 @@ import urllib.request
 from dataclasses import dataclass
 
 from config.logging import init_logging
-from scripts import stream_ctl
-from stream import scene as stream_scene
-from world.stream_events import record_stream_event
+from stream.obs import control as stream_ctl
+from stream.obs import scene as stream_scene
+from stream.obs.events import record_stream_event
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ class WatchdogConfig:
     #
     # The on-air value comes from the environment because it is deployment
     # configuration: `world-room` is sharded onto 127.0.0.4:8000 by
-    # stream/scene.py (KI-013), and **if that sharding changes this must
+    # stream/obs/scene.py (KI-013), and **if that sharding changes this must
     # change with it**. Set WATCHDOG_RENDERER_HOST in the watchdog's `.env`
     # (its systemd unit reads that file).
     renderer_host: str | None = None
@@ -1042,7 +1042,7 @@ def renderer_config_warnings(
         return [
             "KI-046 renderer guard is OFF: WATCHDOG_RENDERER_HOST is unset, so a "
             "blank room records nothing. Set it to the shard `"
-            f"{config.renderer_source}` loads from (stream/scene.py)."
+            f"{config.renderer_source}` loads from (stream/obs/scene.py)."
         ]
 
     entries = [
@@ -1161,7 +1161,7 @@ def seed_state(probe: dict, program_scene: str | None = None) -> WatchdogState:
 def main() -> None:
     init_logging()
     # KI-046: which shard is on air is deployment configuration, not a
-    # constant — `world-room` is on 127.0.0.4:8000 today (stream/scene.py).
+    # constant — `world-room` is on 127.0.0.4:8000 today (stream/obs/scene.py).
     # Unset means "judge nothing new", the behaviour every deployment has now.
     config = WatchdogConfig(
         renderer_host=os.environ.get("WATCHDOG_RENDERER_HOST") or None

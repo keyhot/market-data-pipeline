@@ -180,18 +180,20 @@ legible rather than impressive.
 ### The stream
 
 ```bash
-poetry run python scripts/stream_ctl.py build              # scene from SCENE_SPEC, idempotent
-poetry run python scripts/stream_ctl.py configure-output   # RTMP from OBS_STREAM_KEY
-poetry run python scripts/stream_ctl.py start              # records a stream_started event
-poetry run python scripts/stream_watchdog.py               # or the systemd unit
+poetry run python -m stream.obs.control build              # scene from SCENE_SPEC, idempotent
+poetry run python -m stream.obs.control configure-output   # RTMP from OBS_STREAM_KEY
+poetry run python -m stream.obs.control start              # records a stream_started event
+poetry run python -m stream.watchdog                       # or the systemd unit
 ```
 
-Layout constants live in `stream/scene.py`; every source is a browser source, so
+Layout constants live in `stream/obs/scene.py`; every source is a browser source, so
 **the pages are the scene**. `stream/soak_report.py` computes uptime from the recorded
 events. The watchdog, scene spec and soak report are importable modules in `stream/`
-(art tools in `tools/`); `scripts/stream_watchdog.py`, `scripts/soak_report.py`,
-`scripts/measure_chair.py` and `scripts/prepare_plate.py` are thin entry points over them,
-so every command above is unchanged.
+(art tools in `tools/`); `scripts/soak_report.py`, `scripts/measure_chair.py` and
+`scripts/prepare_plate.py` are thin entry points over them. The old
+`scripts/stream_ctl.py`, `scripts/stream_watchdog.py`, `scripts/music_bed.py`,
+`director/service.py` and `broadcast/service.py` paths are shims that run the same code
+until the systemd units are edited (restructure P3); the commands above are the new forms.
 
 ## Endpoints
 

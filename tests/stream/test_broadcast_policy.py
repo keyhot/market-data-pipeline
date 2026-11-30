@@ -1,6 +1,6 @@
 """Broadcast lifecycle `tick()` is a pure function over YouTube + OBS state.
 
-The runner (broadcast/service.py) calls `tick`, then *applies* the returned
+The runner (stream/broadcast/service.py) calls `tick`, then *applies* the returned
 actions. No I/O here, no google imports, no clock — everything injected. These
 tests pin that purity and cover the six cardinal cases (no broadcast →
 create+bind; complete → recreate; backoff; ready→live grace; live→noop;
@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from broadcast.policy import (
+from stream.broadcast.policy import (
     BroadcastConfig,
     BroadcastState,
     select_broadcast,
