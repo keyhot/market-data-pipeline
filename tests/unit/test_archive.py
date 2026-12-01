@@ -124,31 +124,28 @@ def _one_column(stamps):
     return pd.DataFrame({"v": np.arange(1.0, len(stamps) + 1)}, index=index)
 
 
-def test_a_row_available_exactly_at_the_bar_close_is_seen_by_that_bar():
-    frame = _one_column(["2025-01-01 00:10", "2025-01-01 00:15"])
+@pytest.mark.parametrize("stamps,expected", [
+    # bar 00:00 closes at 00:15
+    pytest.param(["2025-01-01 00:10", "2025-01-01 00:15"], 2.0,
+                 id="a_row_available_exactly_at_the_bar_close_is_seen_by_that_bar"),
+    pytest.param(["2025-01-01 00:10", "2025-01-01 00:20"], 1.0,
+                 id="a_row_one_step_after_the_bar_close_is_not_seen_by_that_bar"),
+    # Bar closing before any row exists gets NaN (bar 00:00 closes 00:15, row 00:20).
+    # Without `seen` guard, clamped row 0 has negative age -> passes max-age (leak).
+    pytest.param(["2025-01-01 00:20"], np.nan,
+                 id="a_bar_that_closes_before_the_first_row_exists_"
+                    "sees_nothing_not_the_first_row"),
+    pytest.param(["2024-12-31 23:50"], np.nan,
+                 id="a_row_older_than_the_max_age_at_the_close_is_nan_not_carried"),
+])
+def test_asof_bar_close_and_max_age_boundaries(stamps, expected):
+    frame = _one_column(stamps)
     got = asof(frame, frame.index, _grid(1), pd.Timedelta("15min"))
-    assert got["v"].iloc[0] == 2.0  # bar 00:00 closes at 00:15
-
-
-def test_a_row_one_step_after_the_bar_close_is_not_seen_by_that_bar():
-    frame = _one_column(["2025-01-01 00:10", "2025-01-01 00:20"])
-    got = asof(frame, frame.index, _grid(1), pd.Timedelta("15min"))
-    assert got["v"].iloc[0] == 1.0
-
-
-def test_a_bar_that_closes_before_the_first_row_exists_sees_nothing_not_the_first_row():
-    """A bar closing before any row is available gets NaN. Without the
-    `seen` guard the clamped position picks row 0, whose age is negative and so
-    passes the max-age test -- the future leaks into the head of the series."""
-    frame = _one_column(["2025-01-01 00:20"])
-    got = asof(frame, frame.index, _grid(1), pd.Timedelta("15min"))
-    assert np.isnan(got["v"].iloc[0])      # bar 00:00 closes at 00:15, row is at 00:20
-
-
-def test_a_row_older_than_the_max_age_at_the_close_is_nan_not_carried():
-    frame = _one_column(["2024-12-31 23:50"])
-    got = asof(frame, frame.index, _grid(1), pd.Timedelta("15min"))
-    assert np.isnan(got["v"].iloc[0])
+    val = got["v"].iloc[0]
+    if np.isnan(expected):
+        assert np.isnan(val)
+    else:
+        assert val == expected
 
 
 def _one_metrics_row(stamp="2025-01-01 00:00"):
@@ -262,16 +259,15 @@ def _taker_driven_by_returns(stamp_ends_period: bool, n_bars=3000, seed=4,
     return metrics, close
 
 
-def test_stamps_that_end_their_period_get_no_delay():
-    info = check_stamp_convention(*_taker_driven_by_returns(True))
-    assert info["delay"] == pd.Timedelta(0)
-    assert info["corr_close_row"] > 0.3
-
-
-def test_stamps_that_start_their_period_get_the_5min_delay():
-    info = check_stamp_convention(*_taker_driven_by_returns(False))
-    assert info["delay"] == METRICS_STEP
-    assert info["corr_open_row"] > 0.3
+@pytest.mark.parametrize("ends_period,delay,corr_key", [
+    pytest.param(True, pd.Timedelta(0), "corr_close_row",
+                 id="stamps_that_end_their_period_get_no_delay"),
+    pytest.param(False, METRICS_STEP, "corr_open_row",
+                 id="stamps_that_start_their_period_get_the_5min_delay")])
+def test_check_stamp_convention_delay_and_corr(ends_period, delay, corr_key):
+    info = check_stamp_convention(*_taker_driven_by_returns(ends_period))
+    assert info["delay"] == delay
+    assert info[corr_key] > 0.3
 
 
 # --- the control and the join -----------------------------------------------

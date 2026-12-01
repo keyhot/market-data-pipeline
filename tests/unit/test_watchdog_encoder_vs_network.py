@@ -58,20 +58,19 @@ def _live_state():
 # --- the record must not be rewritten underneath us -------------------------
 
 
-def test_the_historical_reason_is_still_degraded():
-    """Append-only: every row written before this change says `dropped_frames`.
-    Dropping it from the degraded set would turn past degradations into past
-    *outages* and silently restate the uptime history."""
-    assert "dropped_frames" in STREAM_DEGRADED_REASONS
-    assert is_degraded_stream_event("stream_dropped", {"reason": "dropped_frames"})
-
-
-def test_content_unreachable_is_still_not_degraded():
-    """KI-024's line stays where it is: a stream in front of a dead stack is
-    real downtime, not a degradation."""
-    assert not is_degraded_stream_event(
-        "stream_dropped", {"reason": "content_unreachable"}
-    )
+@pytest.mark.parametrize("reason,expected", [
+    # Append-only: historical rows say `dropped_frames`; dropping it from the
+    # degraded set would turn past degradations into outages, restating uptime.
+    pytest.param("dropped_frames", True, id="the_historical_reason_is_still_degraded"),
+    # KI-024: a stream in front of a dead stack is real downtime, not degraded.
+    pytest.param(
+        "content_unreachable", False, id="content_unreachable_is_still_not_degraded",
+    ),
+])
+def test_stream_dropped_degraded_classification(reason, expected):
+    assert (reason in STREAM_DEGRADED_REASONS) is expected
+    got = is_degraded_stream_event("stream_dropped", {"reason": reason})
+    assert bool(got) is expected
 
 
 # --- the encoder rule, honestly named ---------------------------------------

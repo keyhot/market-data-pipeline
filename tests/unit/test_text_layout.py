@@ -52,12 +52,6 @@ def test_the_manifest_declares_no_mood_placement():
     assert not any("mood" in i for i in ids)
 
 
-def test_the_banner_survives():
-    # Deliberate: it is the newcomer's one-line answer to "what is this", and
-    # it already sits on the painted quiet strip, so it satisfies the rule.
-    assert "banner" in {p["id"] for p in load_manifest().text}
-
-
 # --- Task 10: the gap `floating_text` cannot see ---------------------------
 #
 # A placement can be a valid box, fully inside a real surface, and still have
@@ -123,6 +117,8 @@ def test_a_resolved_placement_carries_its_offset_inside_its_own_surface():
 def test_the_shipped_banner_is_where_the_two_pairs_happen_to_agree():
     """The reason the bug was invisible, pinned so it stays visible: on the
     shipped plate `band-top` is at the canvas origin, so absolute and
-    relative are the same numbers."""
+    relative are the same numbers. The banner itself stays on purpose: it is
+    the newcomer's one-line answer to "what is this", and it already sits on
+    the painted quiet strip, so it satisfies the placement rule."""
     banner = json.loads(as_json(load_manifest()))["banner"]
     assert (banner["x"], banner["y"]) == (banner["dx"], banner["dy"])

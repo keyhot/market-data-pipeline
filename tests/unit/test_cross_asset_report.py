@@ -27,18 +27,6 @@ def _perfect_separation_one_day(n: int = 20) -> pd.DataFrame:
     return pd.DataFrame({"y": y, "base": base, "cross": cross}, index=idx)
 
 
-def test_delta_auc_ci_point_and_collapsed_ci_on_one_day():
-    oos = _perfect_separation_one_day()
-    point, low, high = car.delta_auc_ci(oos)
-    assert point == pytest.approx(0.5)  # auc(y, cross)=1.0 - auc(y, base)=0.5
-    # Every row falls on the same calendar day, so a day-block bootstrap can
-    # only ever resample that one block: every draw reproduces the exact
-    # point estimate. A mutant that blocks by ROW instead of by day would
-    # inject spurious spread and blow this CI open.
-    assert low == pytest.approx(0.5)
-    assert high == pytest.approx(0.5)
-
-
 def test_delta_auc_ci_is_paired_not_independent():
     """`cross` and `base` are the identical, imperfect, non-constant column
     on 25 days with both classes every day. A paired bootstrap evaluates
@@ -58,14 +46,21 @@ def test_delta_auc_ci_is_paired_not_independent():
     assert (point, low, high) == (0.0, 0.0, 0.0)
 
 
-def test_delta_auc_ci_sign_swap_would_flip_point():
-    """Sanity check on the other direction: base perfectly separates,
-    cross does not -> point must be NEGATIVE. Catches an operand swap in
-    `auc(y, cross) - auc(y, base)`."""
-    oos = _perfect_separation_one_day()
-    oos = oos.rename(columns={"base": "cross", "cross": "base"})
-    point, _, _ = car.delta_auc_ci(oos)
-    assert point == pytest.approx(-0.5)
+@pytest.mark.parametrize("rename,expected", [
+    # auc(y, cross)=1.0 - auc(y, base)=0.5. Same calendar day -> day-block bootstrap
+    # resamples one block, collapsing CI to point (row-blocking mutant injects spread).
+    pytest.param({}, (0.5, 0.5, 0.5),
+                 id="delta_auc_ci_point_and_collapsed_ci_on_one_day"),
+    # Base separates, cross does not -> point must be NEGATIVE; catches operand swap
+    # in `auc(y, cross) - auc(y, base)`.
+    pytest.param({"base": "cross", "cross": "base"}, (-0.5,),
+                 id="delta_auc_ci_sign_swap_would_flip_point"),
+])
+def test_delta_auc_ci_one_day_and_sign(rename, expected):
+    oos = _perfect_separation_one_day().rename(columns=rename)
+    point, low, high = car.delta_auc_ci(oos)
+    for got, exp in zip((point, low, high), expected):
+        assert got == pytest.approx(exp)
 
 
 # --------------------------------------------------------------------- report

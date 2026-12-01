@@ -37,48 +37,34 @@ SCRIPTS = REPO / "scripts"
 
 
 class TestMissingMigrations:
-    def test_everything_recorded_is_nothing_missing(self):
-        assert missing_migrations({"009", "012", "013"}, ["009", "012", "013"]) == []
-
-    def test_a_file_that_is_not_recorded_is_missing(self):
-        assert missing_migrations(
-            {"009", "012", "014"}, ["009", "012", "013", "014"]
-        ) == ["013"]
-
-    def test_an_empty_ledger_misses_every_file(self):
-        assert missing_migrations(set(), ["009", "012", "013"]) == ["009", "012", "013"]
-
-    def test_the_first_and_the_last_are_both_found(self):
-        # Boundary rows: an off-by-one at either end of the ordering drops one.
-        on_disk = ["009", "012", "013", "014", "018"]
-        assert missing_migrations({"012", "013", "014"}, on_disk) == ["009", "018"]
-
-    def test_the_answer_is_in_version_order_whatever_order_it_was_given(self):
-        assert missing_migrations(set(), ["018", "009", "013", "012"]) == [
-            "009",
-            "012",
-            "013",
-            "018",
-        ]
-
-    def test_version_order_is_numeric_not_textual(self):
-        assert missing_migrations(set(), ["100", "20", "9"]) == ["9", "20", "100"]
-
-    def test_a_recorded_version_with_no_file_is_not_missing(self):
-        # A pruned or renumbered file is not a gap in the database.
-        assert missing_migrations({"009", "010"}, ["009"]) == []
-
-    def test_a_duplicate_file_name_is_reported_once(self):
-        assert missing_migrations(set(), ["013", "013"]) == ["013"]
-
-    def test_a_list_of_applied_versions_works_as_well_as_a_set(self):
-        assert missing_migrations(["009"], ["009", "012"]) == ["012"]
-
     def test_a_non_ascii_digit_version_does_not_break_the_ordering(self):
         assert missing_migrations(set(), ["013", "\u00b2"]) == ["\u00b2", "013"]
 
-    def test_nothing_on_disk_is_nothing_missing(self):
-        assert missing_migrations({"009"}, []) == []
+    @pytest.mark.parametrize("applied, on_disk, expected", [
+        pytest.param({"009", "012", "013"}, ["009", "012", "013"], [],
+                     id="everything_recorded_is_nothing_missing"),
+        pytest.param({"009", "012", "014"}, ["009", "012", "013", "014"], ["013"],
+                     id="a_file_that_is_not_recorded_is_missing"),
+        pytest.param(set(), ["009", "012", "013"], ["009", "012", "013"],
+                     id="an_empty_ledger_misses_every_file"),
+        # Boundary rows: an off-by-one at either end of the ordering drops one.
+        pytest.param({"012", "013", "014"}, ["009", "012", "013", "014", "018"],
+                     ["009", "018"], id="the_first_and_the_last_are_both_found"),
+        pytest.param(set(), ["018", "009", "013", "012"], ["009", "012", "013", "018"],
+                     id="the_answer_is_in_version_order_whatever_order_it_was_given"),
+        pytest.param(set(), ["100", "20", "9"], ["9", "20", "100"],
+                     id="version_order_is_numeric_not_textual"),
+        # A pruned or renumbered file is not a gap in the database.
+        pytest.param({"009", "010"}, ["009"], [],
+                     id="a_recorded_version_with_no_file_is_not_missing"),
+        pytest.param(set(), ["013", "013"], ["013"],
+                     id="a_duplicate_file_name_is_reported_once"),
+        pytest.param(["009"], ["009", "012"], ["012"],
+                     id="a_list_of_applied_versions_works_as_well_as_a_set"),
+        pytest.param({"009"}, [], [], id="nothing_on_disk_is_nothing_missing"),
+    ])
+    def test_missing_migrations(self, applied, on_disk, expected):
+        assert missing_migrations(applied, on_disk) == expected
 
     def test_the_comparison_reads_the_ledger(self):
         # The mutant that drops the comparison reports every file as missing.
@@ -368,17 +354,6 @@ class TestCheckMigrationLedger:
         assert "migrate_012" in message and "migrate_013" in message
         assert message.index("migrate_012") < message.index("migrate_013")
 
-    def test_silent_when_everything_is_recorded(
-        self, monkeypatch, tmp_path, db_configured, ledger_logs
-    ):
-        monkeypatch.setattr(
-            migrations, "read_applied_versions", lambda url=None: {"009", "012", "013"}
-        )
-        assert (
-            check_migration_ledger(_migrations_dir(tmp_path, "009", "012", "013")) == []
-        )
-        assert _warnings(ledger_logs) == []
-
     def test_an_absent_table_logs_one_warning_that_names_the_gap_and_carries_on(
         self, monkeypatch, tmp_path, db_configured, ledger_logs
     ):
@@ -413,40 +388,42 @@ class TestCheckMigrationLedger:
         assert len(records) == 1
         assert "connection refused" in records[0].getMessage()
 
-    def test_nothing_on_disk_is_not_a_warning(
-        self, monkeypatch, tmp_path, db_configured, ledger_logs
+    @pytest.mark.parametrize("applied, versions", [
+        pytest.param({"009", "012", "013"}, ("009", "012", "013"),
+                     id="silent_when_everything_is_recorded"),
+        pytest.param({"009"}, (), id="nothing_on_disk_is_not_a_warning"),
+    ])
+    def test_the_check_is_silent(
+        self, monkeypatch, tmp_path, db_configured, ledger_logs, applied, versions
     ):
         monkeypatch.setattr(
-            migrations, "read_applied_versions", lambda url=None: {"009"}
+            migrations, "read_applied_versions", lambda url=None: applied
         )
-        check_migration_ledger(tmp_path)
+        assert check_migration_ledger(_migrations_dir(tmp_path, *versions)) == []
         assert _warnings(ledger_logs) == []
 
-    def test_no_database_url_means_no_connection_and_no_noise(
-        self, monkeypatch, tmp_path, ledger_logs
-    ):
+    @pytest.mark.parametrize("urls, why", [
         # Ad-hoc local runs and the offline suite have no database at all; the
         # check must not fall back to localhost:5432 (on the streaming box, the
         # live database).
+        pytest.param((), "must not read a database it was not given",
+                     id="no_database_url_means_no_connection_and_no_noise"),
+        pytest.param(("   ",), "a blank URL would connect to the local default",
+                     id="a_blank_database_url_is_no_database"),
+    ])
+    def test_no_usable_database_url_reads_no_database(
+        self, monkeypatch, tmp_path, ledger_logs, urls, why
+    ):
         monkeypatch.delenv("DATABASE_URL", raising=False)
+        for url in urls:
+            monkeypatch.setenv("DATABASE_URL", url)
 
         def never(url=None):
-            raise AssertionError("must not read a database it was not given")
+            raise AssertionError(why)
 
         monkeypatch.setattr(migrations, "read_applied_versions", never)
         assert check_migration_ledger(_migrations_dir(tmp_path, "009")) == []
         assert _warnings(ledger_logs) == []
-
-    def test_a_blank_database_url_is_no_database(
-        self, monkeypatch, tmp_path, ledger_logs
-    ):
-        monkeypatch.setenv("DATABASE_URL", "   ")
-
-        def never(url=None):
-            raise AssertionError("a blank URL would connect to the local default")
-
-        monkeypatch.setattr(migrations, "read_applied_versions", never)
-        assert check_migration_ledger(_migrations_dir(tmp_path, "009")) == []
 
     def test_reads_the_database_it_was_configured_with(
         self, monkeypatch, tmp_path, ledger_logs

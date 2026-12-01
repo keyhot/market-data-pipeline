@@ -71,16 +71,6 @@ def test_ticker_job_propagates_domain_errors(mock_ticker, mock_save):
 
 
 @patch("scheduler.jobs.save_csv")
-def test_equity_job_skipped_when_market_closed(mock_save, monkeypatch):
-    monkeypatch.setattr("scheduler.jobs.is_equity_market_open", lambda: False)
-
-    result = run_ticker_job("AAPL", "1d")
-
-    assert result["skipped"] == "market_closed"
-    assert mock_save.call_count == 0
-
-
-@patch("scheduler.jobs.save_csv")
 def test_crypto_job_ignores_market_hours_and_uses_crypto_provider(
     mock_save, monkeypatch
 ):
@@ -99,16 +89,6 @@ def test_crypto_job_ignores_market_hours_and_uses_crypto_provider(
 
     assert result["rows"] == 3
     assert result["cached"] is False
-
-
-@patch("scheduler.jobs.save_csv")
-def test_event_job_skipped_when_market_closed(mock_save, monkeypatch):
-    monkeypatch.setattr("scheduler.jobs.is_equity_market_open", lambda: False)
-
-    result = run_event_job("AAPL", "dividends")
-
-    assert result["skipped"] == "market_closed"
-    assert mock_save.call_count == 0
 
 
 @patch("model.predict.predict")
@@ -132,14 +112,23 @@ def test_inference_job_skips_without_model(mock_predict):
     assert result["skipped"] == "no_model"
 
 
-@patch("model.predict.predict")
-def test_inference_job_skips_equity_off_hours(mock_predict, monkeypatch):
+@pytest.mark.parametrize("target, run", [
+    pytest.param("scheduler.jobs.save_csv", lambda: run_ticker_job("AAPL", "1d"),
+                 id="equity_job_skipped_when_market_closed"),
+    pytest.param("scheduler.jobs.save_csv", lambda: run_event_job("AAPL", "dividends"),
+                 id="event_job_skipped_when_market_closed"),
+    pytest.param("model.predict.predict",
+                 lambda: run_inference_job("AAPL", "1d", market="equity"),
+                 id="inference_job_skips_equity_off_hours"),
+])
+def test_job_skipped_when_market_closed(monkeypatch, target, run):
     monkeypatch.setattr("scheduler.jobs.is_equity_market_open", lambda: False)
 
-    result = run_inference_job("AAPL", "1d", market="equity")
+    with patch(target) as mock:
+        result = run()
 
     assert result["skipped"] == "market_closed"
-    mock_predict.assert_not_called()
+    mock.assert_not_called()
 
 
 @patch("model.predict.predict", return_value=None)

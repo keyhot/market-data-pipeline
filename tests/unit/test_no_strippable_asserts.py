@@ -330,10 +330,28 @@ CASES = {
 }
 
 
+@pytest.fixture(scope="module")
+def children_under_O():
+    """Every case's child runs concurrently, at most min(8, cpus) at a time (each
+    case still has its own interpreter; a single selected case still runs them all)."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+        futs = {c: ex.submit(run_under_O, *CASES[c][:3]) for c in CASES}
+    out = {}
+    for c, f in futs.items():  # a child's own error must fail its own case only
+        try:
+            out[c] = f.result()
+        except Exception as exc:  # noqa: BLE001 - re-raised in the case below
+            out[c] = exc
+    return out
+
+
 @pytest.mark.parametrize("case", list(CASES), ids=lambda c: c.split(" ")[0])
-def test_the_guard_still_raises_under_python_O(case):
+def test_the_guard_still_raises_under_python_O(case, children_under_O):
     setup, ok, bads, message = CASES[case]
-    r = run_under_O(setup, ok, bads)
+    r = children_under_O[case]
+    if isinstance(r, Exception):
+        raise r
     out = r.stdout + r.stderr
     assert r.returncode == 0, out
     assert "HOLDS-OK" in r.stdout, out  # no behaviour change when the condition holds

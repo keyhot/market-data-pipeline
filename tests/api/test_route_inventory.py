@@ -220,15 +220,6 @@ def test_openapi_document_is_unchanged():
     assert json.loads(json.dumps(app.openapi())) == expected
 
 
-def test_openapi_path_set_is_unchanged():
-    expected = json.loads(OPENAPI_FILE.read_text())
-    got = app.openapi()
-    assert sorted(got["paths"]) == sorted(expected["paths"])
-    assert {
-        (path, method) for path, ops in got["paths"].items() for method in ops
-    } == {(path, method) for path, ops in expected["paths"].items() for method in ops}
-
-
 def test_every_url_still_dispatches_to_the_same_route():
     got = [(m, p, _dispatch(m, p)) for m, p, _ in DISPATCH]
     assert got == DISPATCH

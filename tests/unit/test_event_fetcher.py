@@ -73,18 +73,15 @@ def test_fetch_events_empty_frame_with_start_raises_no_data(start):
     assert exc_info.value.status_code == 404
 
 
-def test_fetch_events_invalid_start_date():
+@pytest.mark.parametrize("kwargs", [
+    pytest.param({"start": "notadate"}, id="fetch_events_invalid_start_date"),
+    pytest.param({"end": "notadate"}, id="fetch_events_invalid_end_date"),
+])
+def test_fetch_events_invalid_date(kwargs):
     provider = FakeProviderSuccess()
 
     with pytest.raises(InvalidDateError):
-        fetch_events("AAPL", "dividends", start="notadate", provider=provider)
-
-
-def test_fetch_events_invalid_end_date():
-    provider = FakeProviderSuccess()
-
-    with pytest.raises(InvalidDateError):
-        fetch_events("AAPL", "dividends", end="notadate", provider=provider)
+        fetch_events("AAPL", "dividends", provider=provider, **kwargs)
 
 
 @patch("ingestion.yfinance_provider.yf.Ticker")

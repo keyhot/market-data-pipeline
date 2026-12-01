@@ -254,29 +254,6 @@ def test_a_job_longer_than_the_interval_never_runs_closer_than_the_interval(
     assert "skipped" not in run.statuses
 
 
-def test_restart_guard_skips_the_first_fire_after_a_recent_success(monkeypatch):
-    # A previous process succeeded 200 s before this start: the startup fire is
-    # skipped, the next one (300 s after start, 500 s after that success) runs,
-    # and nothing after it is skipped.
-    run = run_scheduler(monkeypatch, seeded_success_age=200.0, duration=2.0)
-
-    assert run.statuses == ["skipped"] + ["success"] * 9
-    assert run.job.offsets == [300.0 * k for k in range(1, 10)]
-    assert run.job.offsets[0] + 200.0 >= INTERVAL
-
-
-def test_restart_guard_skips_only_the_startup_fire_for_a_future_dated_success(
-    monkeypatch,
-):
-    # A clock stepped back leaves a success "in the future". The startup fire
-    # is skipped as before, but the guard must not keep skipping every later
-    # fire while that stamp is still less than an interval old.
-    run = run_scheduler(monkeypatch, seeded_success_age=-1000.0, duration=2.0)
-
-    assert run.statuses == ["skipped"] + ["success"] * 9
-    assert run.job.offsets == [300.0 * k for k in range(1, 10)]
-
-
 def test_job_is_registered_with_the_settings_the_cadence_rests_on(monkeypatch):
     # The guard no longer spaces runs; the fixed grid does, and a slow job
     # cannot overlap itself. The harness runs jobs inline, so it cannot show
@@ -288,11 +265,33 @@ def test_job_is_registered_with_the_settings_the_cadence_rests_on(monkeypatch):
     assert run.registered.coalesce is True
 
 
-def test_restart_guard_lets_the_first_fire_run_after_an_old_success(monkeypatch):
-    run = run_scheduler(monkeypatch, seeded_success_age=400.0, duration=2.0)
-
-    assert run.statuses == ["success"] * 10
-    assert run.job.offsets == [300.0 * k for k in range(10)]
+@pytest.mark.parametrize(
+    ("age", "skipped"),
+    [
+        # A previous process succeeded 200 s before this start: the startup fire is
+        # skipped, the next one (300 s after start, 500 s after that success) runs,
+        # and nothing after it is skipped.
+        pytest.param(
+            200.0, 1, id="restart_guard_skips_the_first_fire_after_a_recent_success"
+        ),
+        # A clock stepped back leaves a success "in the future". The startup fire
+        # is skipped as before, but the guard must not keep skipping every later
+        # fire while that stamp is still less than an interval old.
+        pytest.param(
+            -1000.0, 1,
+            id="restart_guard_skips_only_the_startup_fire_for_a_future_dated_success",
+        ),
+        pytest.param(
+            400.0, 0, id="restart_guard_lets_the_first_fire_run_after_an_old_success"
+        ),
+    ],
+)
+def test_restart_guard(monkeypatch, age, skipped):
+    run = run_scheduler(monkeypatch, seeded_success_age=age, duration=2.0)
+    assert run.statuses == ["skipped"] * skipped + ["success"] * (10 - skipped)
+    assert run.job.offsets == [300.0 * k for k in range(skipped, 10)]
+    if age > 0:
+        assert run.job.offsets[0] + age >= INTERVAL
 
 
 def test_failing_job_is_retried_every_interval_and_never_stamps_success(

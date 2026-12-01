@@ -128,12 +128,6 @@ def test_the_rules_reach_the_page_as_data():
     assert rules["min_bars"] == MIN_BARS
 
 
-def test_the_rules_survive_the_trip_through_json():
-    """They are injected into a template as a JSON literal, so anything in
-    here that json cannot carry breaks the page, not the test suite."""
-    assert json.loads(json.dumps(monitor_rules())) == monitor_rules()
-
-
 def _served_page() -> tuple[str, dict]:
     """The `/world` page as served plus every module it loads (#42: the rule
     functions live under /static/world/ now), and the `monitor_rules` it
@@ -172,6 +166,8 @@ def test_the_page_reads_the_rule_from_the_config_and_bakes_no_number():
     three functions read `MONITOR_RULES` - the config's numbers - and nothing
     else, so there is no second copy of any constant to drift."""
     body, rules = _served_page()
+    # The rules are injected into a template as a JSON literal, so anything json
+    # cannot carry breaks the page: this round trip is what proves it can.
     assert rules == monitor_rules()
     js = "\n".join(_function_text(body, name) for name in _RULE_FUNCTIONS)
     for key in rules:

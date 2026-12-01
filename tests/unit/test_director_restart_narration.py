@@ -21,6 +21,8 @@ history, but it does narrate everything that happens after it arrives.
 """
 
 
+import pytest
+
 from director import service
 
 
@@ -91,16 +93,23 @@ def _run_capturing(states, max_ticks):
     return code, recorded
 
 
-def test_a_fresh_director_does_not_narrate_what_happened_before_it_started():
-    """The bug: every id in the first `recent` window was treated as new."""
-    state = {"recent": [_event(i) for i in (8816, 8817, 8818)]}
-
-    _, recorded = _run_capturing([state], max_ticks=1)
-
-    assert _spoken(recorded) == [], (
+@pytest.mark.parametrize("event_ids, msg", [
+    # The bug: every id in the first `recent` window was treated as new.
+    pytest.param(
+        (8816, 8817, 8818),
         "the director narrated events that predate its own process start — "
-        "this is the 1.4s-after-restart repeat from KI-033"
-    )
+        "this is the 1.4s-after-restart repeat from KI-033",
+        id="a_fresh_director_does_not_narrate_what_happened_before_it_started"),
+    # `recent` is newest-first in /world/state; seeding off the wrong end
+    # would leave most of the backlog 'new'.
+    pytest.param(
+        (9619, 9618, 9600), "seeded off the wrong end of the window",
+        id="the_seed_is_the_high_water_mark_not_the_first_row"),
+])
+def test_boot_seeding_suppresses_history_narration(event_ids, msg):
+    state = {"recent": [_event(i) for i in event_ids]}
+    _, recorded = _run_capturing([state], max_ticks=1)
+    assert _spoken(recorded) == [], msg
 
 
 def test_it_still_speaks_events_that_arrive_after_it_started():
@@ -138,13 +147,3 @@ def test_seeding_happens_once_and_a_later_empty_window_does_not_reset_it():
     _, recorded = _run_capturing(states, max_ticks=3)
 
     assert _spoken(recorded) == [], "a quiet window re-armed the seed (KI-033)"
-
-
-def test_the_seed_is_the_high_water_mark_not_the_first_row():
-    """`recent` is newest-first in /world/state; seeding off the wrong end
-    would leave most of the backlog 'new'."""
-    state = {"recent": [_event(9619), _event(9618), _event(9600)]}
-
-    _, recorded = _run_capturing([state], max_ticks=1)
-
-    assert _spoken(recorded) == [], "seeded off the wrong end of the window"

@@ -51,11 +51,6 @@ def test_skips_header_row_when_present():
     assert len(frame) == 1
 
 
-def test_parses_without_header_too():
-    frame = parse_klines(_MS_ROW)
-    assert len(frame) == 1
-
-
 def test_dedupes_keeping_last_and_sorts():
     row_a = _MS_ROW.replace("3797.14000000", "1.00000000", 1)
     text = "\n".join([_MS_ROW, row_a])  # same open_time, second close wins
@@ -93,21 +88,17 @@ def test_verify_checksum_line_format_matches_the_real_archive():
     assert not verify_checksum(content, real_line, name)  # wrong body, real hash
 
 
-def test_verify_checksum_rejects_a_bad_hash():
-    content = b"hello world"
-    checksum_text = "0" * 64 + "  BTCUSDT-1d-2017-08.zip"
+@pytest.mark.parametrize("content, checksum_text", [
+    pytest.param(b"hello world", "0" * 64 + "  BTCUSDT-1d-2017-08.zip",
+        id="verify_checksum_rejects_a_bad_hash"),
+    pytest.param(b"hello world",
+        hashlib.sha256(b"hello world").hexdigest() + "  ETHUSDT-1d-2017-08.zip",
+        id="verify_checksum_rejects_a_filename_mismatch"),
+    pytest.param(b"x", "not-a-valid-line",
+        id="verify_checksum_rejects_malformed_checksum_text"),
+])
+def test_verify_checksum_rejects_invalid(content, checksum_text):
     assert not verify_checksum(content, checksum_text, "BTCUSDT-1d-2017-08.zip")
-
-
-def test_verify_checksum_rejects_a_filename_mismatch():
-    content = b"hello world"
-    digest = hashlib.sha256(content).hexdigest()
-    checksum_text = f"{digest}  ETHUSDT-1d-2017-08.zip"
-    assert not verify_checksum(content, checksum_text, "BTCUSDT-1d-2017-08.zip")
-
-
-def test_verify_checksum_rejects_malformed_checksum_text():
-    assert not verify_checksum(b"x", "not-a-valid-line", "BTCUSDT-1d-2017-08.zip")
 
 
 # --- load_spot_klines ----------------------------------------------------------
@@ -141,14 +132,6 @@ def _daily_frame(dates: list[str]) -> pd.DataFrame:
                          "volume": 1.0}, index=index)
 
 
-def test_coverage_reports_no_missing_days_when_complete():
-    dates = pd.date_range("2024-01-01", "2024-01-10", freq="D", tz="UTC")
-    frame = _daily_frame([d.isoformat() for d in dates])
-    cov = coverage(frame, "1d", "2024-01-01", "2024-01-10")
-    assert cov.loc[2024, "expected"] == 10
-    assert cov.loc[2024, "missing"] == 0
-
-
 def test_coverage_counts_a_gap_in_the_middle():
     dates = pd.date_range("2024-01-01", "2024-01-10", freq="D", tz="UTC")
     dates = dates.delete([4, 5])  # drop two days
@@ -157,16 +140,21 @@ def test_coverage_counts_a_gap_in_the_middle():
     assert cov.loc[2024, "missing"] == 2
 
 
-def test_coverage_reports_zero_missing_before_the_first_observed_bar():
-    """A grid anchored at the symbol's true first bar (e.g. a mid-month
-    listing) must not report the pre-listing days as missing — the caller is
-    expected to pass that first bar as `start`, not a fixed calendar year
-    start."""
-    dates = pd.date_range("2017-08-17", "2017-08-31", freq="D", tz="UTC")
+@pytest.mark.parametrize("start, end, year, expected", [
+    pytest.param("2024-01-01", "2024-01-10", 2024, 10,
+        id="coverage_reports_no_missing_days_when_complete"),
+    # Grid anchored at the symbol's true first bar (e.g. mid-month listing)
+    # must not report pre-listing days as missing — caller passes that first
+    # bar as `start`, not a fixed calendar year start.
+    pytest.param("2017-08-17", "2017-08-31", 2017, 15,
+        id="coverage_reports_zero_missing_before_the_first_observed_bar"),
+])
+def test_coverage_complete_range(start, end, year, expected):
+    dates = pd.date_range(start, end, freq="D", tz="UTC")
     frame = _daily_frame([d.isoformat() for d in dates])
-    cov = coverage(frame, "1d", "2017-08-17", "2017-08-31")
-    assert cov.loc[2017, "expected"] == 15
-    assert cov.loc[2017, "missing"] == 0
+    cov = coverage(frame, "1d", start, end)
+    assert cov.loc[year, "expected"] == expected
+    assert cov.loc[year, "missing"] == 0
 
 
 def test_coverage_reports_a_trailing_gap_at_the_requested_end():

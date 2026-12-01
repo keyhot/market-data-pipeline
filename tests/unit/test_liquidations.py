@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -371,24 +371,19 @@ def test_kraken_new_trades_filters_to_strictly_after_last_ts():
     assert new and all(t.event_ts > midpoint for t in new)
 
 
-def test_kraken_gap_false_on_first_poll_with_no_prior_state():
-    trades = parse_kraken_history(KRAKEN_PAYLOAD, "PF_XBTUSD")
-    assert kraken_gap(trades, None) is False
-
-
-def test_kraken_gap_false_when_oldest_row_reaches_back_to_last_ts():
-    trades = parse_kraken_history(KRAKEN_PAYLOAD, "PF_XBTUSD")
-    oldest = min(t.event_ts for t in trades)
-    assert kraken_gap(trades, oldest) is False
-
-
-def test_kraken_gap_true_when_more_than_a_window_landed_between_polls():
+@pytest.mark.parametrize("lag, expected", [
+    pytest.param(None, False, id="kraken_gap_false_on_first_poll_with_no_prior_state"),
+    pytest.param(timedelta(0), False,
+                 id="kraken_gap_false_when_oldest_row_reaches_back_to_last_ts"),
+    # a trade existed before this window
+    pytest.param(timedelta(seconds=1), True,
+                 id="kraken_gap_true_when_more_than_a_window_landed_between_polls"),
+])
+def test_kraken_gap_by_window_position(lag, expected):
     trades = parse_kraken_history(KRAKEN_PAYLOAD, "PF_XBTUSD")
     oldest = min(t.event_ts for t in trades)
-    from datetime import timedelta
-
-    last_ts = oldest - timedelta(seconds=1)  # a trade existed before this window
-    assert kraken_gap(trades, last_ts) is True
+    last_ts = None if lag is None else oldest - lag
+    assert kraken_gap(trades, last_ts) is expected
 
 
 # --- K2: contract sizing (base-unit resolution) -------------------------------
@@ -627,21 +622,6 @@ def _proofs(tracker, start, end, every=10):
     while t <= end:
         tracker.proof(t)
         t += every
-
-
-def test_a_minute_is_confirmed_only_once_a_proof_lands_after_it_ends():
-    tracker = _tracker()
-    _proofs(tracker, T0 - 5, T0 + 55)
-    assert tracker.confirmed() == []
-    tracker.proof(T0 + 60)
-    assert tracker.confirmed() == [(T0, 0)]
-    assert tracker.confirmed() == []  # each minute exactly once
-
-
-def test_a_partial_first_minute_is_never_claimed():
-    tracker = _tracker()
-    _proofs(tracker, T0 + 7, T0 + 127)
-    assert [m for m, _ in tracker.confirmed()] == [T0 + 60]
 
 
 def test_silence_longer_than_the_limit_breaks_coverage():

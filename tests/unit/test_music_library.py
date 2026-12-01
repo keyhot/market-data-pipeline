@@ -64,21 +64,19 @@ def test_only_licences_that_permit_a_stream_are_shipped():
 
 # --- parsing contract -----------------------------------------------------
 
-def test_a_track_missing_its_artist_is_refused(tmp_path):
-    path = _write(tmp_path, [_entry(artist="")])
-    with pytest.raises(MusicLibraryError, match="artist"):
-        load_manifest(path)
-
-
-def test_a_missing_manifest_is_refused(tmp_path):
-    with pytest.raises(MusicLibraryError, match="no music manifest"):
-        load_manifest(tmp_path / "nope.json")
-
-
-def test_a_malformed_manifest_is_refused(tmp_path):
-    path = tmp_path / "m.json"
-    path.write_text("{not json")
-    with pytest.raises(MusicLibraryError, match="malformed"):
+@pytest.mark.parametrize("content,match", [
+    pytest.param(
+        json.dumps({"tracks": [_entry(artist="")]}), "artist",
+        id="a_track_missing_its_artist_is_refused",
+    ),
+    pytest.param(None, "no music manifest", id="a_missing_manifest_is_refused"),
+    pytest.param("{not json", "malformed", id="a_malformed_manifest_is_refused"),
+])
+def test_invalid_manifest_is_refused(tmp_path, content, match):
+    path = tmp_path / ("nope.json" if content is None else "m.json")
+    if content is not None:
+        path.write_text(content)
+    with pytest.raises(MusicLibraryError, match=match):
         load_manifest(path)
 
 

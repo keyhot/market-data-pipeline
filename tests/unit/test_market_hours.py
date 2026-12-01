@@ -7,32 +7,12 @@ import pytest
 
 from scheduler.market_hours import is_equity_market_open
 
-# 2026-07-20 is a Monday; US Eastern is UTC-4 in July.
-
-
-def _utc(hour, minute=0, day=20):
-    return datetime(2026, 7, day, hour, minute, tzinfo=timezone.utc)
-
-
-def test_open_during_regular_session():
-    assert is_equity_market_open(_utc(14, 0)) is True  # 10:00 ET
-
-
-def test_closed_before_open_and_after_close():
-    assert is_equity_market_open(_utc(13, 29)) is False  # 09:29 ET
-    assert is_equity_market_open(_utc(13, 30)) is True  # 09:30 ET boundary
-    assert is_equity_market_open(_utc(20, 0)) is False  # 16:00 ET boundary
-
-
-def test_closed_on_weekend():
-    assert is_equity_market_open(_utc(14, 0, day=18)) is False  # Saturday
-    assert is_equity_market_open(_utc(14, 0, day=19)) is False  # Sunday
-
-
 # --- Winter and the two US DST transitions ---------------------------------
 #
-# Every test above is in July, where America/New_York is UTC-4, so a fixed
-# UTC-4 offset passes all of them. It would gate equities an hour off from
+# The July tests that used to sit above (10:00 ET open, the 09:29 / 09:30 /
+# 16:00 ET boundaries, a July weekend) passed under a fixed UTC-4 offset, since
+# America/New_York is UTC-4 in July; the table below subsumes them. That
+# offset would gate equities an hour off from
 # November to March: the 15:00-16:00 ET hour skipped, and 08:30-09:30 ET
 # fetched. The expectations below are literal UTC instants, never computed
 # through ZoneInfo, so they cannot agree with the code by construction.

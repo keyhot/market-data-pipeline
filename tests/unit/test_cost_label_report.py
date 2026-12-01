@@ -62,19 +62,16 @@ def test_tie_is_the_remainder_after_beat_and_lose():
     assert out["tie"] == 23 - (out["beat"] + out["lose"])
 
 
-def test_difference_of_exactly_tie_is_a_tie_on_both_sides():
+@pytest.mark.parametrize("diff,expected", [
     # strict `> TIE`: strategy - null == 1e-12 exactly is level, not a beat
-    ahead = [{"strategy_return": TIE, "null_return": 0.0}]
-    behind = [{"strategy_return": 0.0, "null_return": TIE}]
+    pytest.param(TIE, (0, 0, 2), id="difference_of_exactly_tie_is_a_tie_on_both_sides"),
+    pytest.param(2 * TIE, (1, 1, 0), id="difference_just_over_tie_counts"),
+])
+def test_fold_verdict_tie_threshold(diff, expected):
+    ahead = [{"strategy_return": diff, "null_return": 0.0}]
+    behind = [{"strategy_return": 0.0, "null_return": diff}]
     out = clr.fold_verdict(ahead + behind)
-    assert (out["beat"], out["lose"], out["tie"]) == (0, 0, 2)
-
-
-def test_difference_just_over_tie_counts():
-    ahead = [{"strategy_return": 2 * TIE, "null_return": 0.0}]
-    behind = [{"strategy_return": 0.0, "null_return": 2 * TIE}]
-    out = clr.fold_verdict(ahead + behind)
-    assert (out["beat"], out["lose"], out["tie"]) == (1, 1, 0)
+    assert (out["beat"], out["lose"], out["tie"]) == expected
 
 
 def test_beat_is_strategy_minus_null_not_the_reverse():
@@ -100,37 +97,26 @@ def test_cell_is_inconclusive_one_below_min_non_tied_even_with_huge_z():
     assert out["cell"] == "inconclusive"
 
 
-def test_cell_is_decided_at_exactly_min_non_tied():
+@pytest.mark.parametrize("beat,lose,tie,expected", [
     # m = 300, beat = 168: z = 18 / (sqrt(300) / 2) = 2.078 > 2
-    out = clr.fold_verdict(_folds(beat=168, lose=132))
-    assert out["z"] == pytest.approx(18 / (math.sqrt(300) / 2))
-    assert out["cell"] == "pass"
-
-
-def test_ties_do_not_count_toward_min_non_tied():
+    pytest.param(168, 132, 0, {"z": pytest.approx(18 / (math.sqrt(300) / 2)),
+                 "cell": "pass"}, id="cell_is_decided_at_exactly_min_non_tied"),
     # 299 non-tied + 100 ties is still inconclusive (m, not len(folds))
-    out = clr.fold_verdict(_folds(beat=299, tie=100))
-    assert out["cell"] == "inconclusive"
-
-
-def test_z_of_exactly_two_fails_pass_needs_strictly_more():
+    pytest.param(299, 0, 100, {"cell": "inconclusive"},
+                 id="ties_do_not_count_toward_min_non_tied"),
     # m = 400, beat = 220: z = 20 / (20 / 2) = 2.0 exactly
-    out = clr.fold_verdict(_folds(beat=220, lose=180))
-    assert out["z"] == 2.0
-    assert out["cell"] == "fail"
-
-
-def test_z_just_over_two_passes():
-    out = clr.fold_verdict(_folds(beat=221, lose=179))
-    assert out["z"] == pytest.approx(2.1)
-    assert out["cell"] == "pass"
-
-
-def test_a_strongly_negative_z_is_a_fail_not_a_pass():
+    pytest.param(220, 180, 0, {"z": 2.0, "cell": "fail"},
+                 id="z_of_exactly_two_fails_pass_needs_strictly_more"),
+    pytest.param(221, 179, 0, {"z": pytest.approx(2.1), "cell": "pass"},
+                 id="z_just_over_two_passes"),
     # |z| = 3 on the losing side must not pass (rules out abs(z) > 2)
-    out = clr.fold_verdict(_folds(beat=170, lose=230))
-    assert out["z"] == pytest.approx(-3.0)
-    assert out["cell"] == "fail"
+    pytest.param(170, 230, 0, {"z": pytest.approx(-3.0), "cell": "fail"},
+                 id="a_strongly_negative_z_is_a_fail_not_a_pass"),
+])
+def test_fold_verdict_z_and_cell_boundaries(beat, lose, tie, expected):
+    out = clr.fold_verdict(_folds(beat, lose, tie))
+    for key, val in expected.items():
+        assert out[key] == val
 
 
 def test_inconclusive_wins_over_pass_when_both_would_apply():

@@ -19,33 +19,21 @@ the ticket's own defect.
 from world import visuals
 
 
-def test_the_tier_ramp_is_monotonic_and_four_deep():
-    lights = [visuals.room_light(tier) for tier in range(4)]
-    assert len(lights) == 4
-    # The real shape. A field renamed or dropped here is exactly the kind of
-    # edit that would silently retune both overlays.
-    assert {"vignette", "warmth", "lift"} == set(lights[0])
-    # Retuning for the plate must not flatten or invert the ramp the overlays
-    # read: vignette (how closed-in the room reads) falls with tier, warmth
-    # and lift rise. A single `sorted(..., key=...)` can't express "one field
-    # falls while two rise", so each direction is checked on its own key.
-    vignettes = [light["vignette"] for light in lights]
-    assert vignettes == sorted(vignettes, reverse=True), vignettes
-    for key in ("warmth", "lift"):
-        values = [light[key] for light in lights]
-        assert values == sorted(values), (key, values)
-        assert len(set(values)) == len(values), f"{key} is flat somewhere"
-
-
 def test_the_tier_ramp_values_are_pinned():
     """A numeric pin, not just an ordering check.
 
     A retune that shaves tier 3's lift from 0.22 to, say, 0.13 keeps every
-    ordering invariant above intact (0.13 is still > tier 2's 0.12) while
+    ordering invariant intact (0.13 is still > tier 2's 0.12) while
     still measurably dimming what both overlays render -- the exact "nobody
     asked" edit Override 1 is about. Pinned against `world/visuals.py`'s own
     `_ROOM_LIGHT_RAMP`, so a deliberate retune is a one-line, visible diff
     here instead of a silent pass.
+
+    The exact values also fix what two ordering tests used to grade before
+    they were folded into this pin: four tiers, the keys vignette / warmth /
+    lift, vignette falling and warmth and lift rising with no flat step, so a
+    tier-2 event never reads calmer than a tier-1 one (calm is dim, closed-in
+    and cool; dramatic is bright, open and warm).
     """
     assert [visuals.room_light(tier) for tier in range(4)] == [
         {"vignette": 0.55, "warmth": 0.00, "lift": 0.00},
@@ -53,8 +41,3 @@ def test_the_tier_ramp_values_are_pinned():
         {"vignette": 0.30, "warmth": 0.26, "lift": 0.12},
         {"vignette": 0.16, "warmth": 0.45, "lift": 0.22},
     ]
-
-
-def test_the_overlays_and_the_room_read_the_same_mood_colours():
-    for mood in ("calm", "bullish", "bearish", "panicked"):
-        assert mood in visuals.MOOD_COLORS

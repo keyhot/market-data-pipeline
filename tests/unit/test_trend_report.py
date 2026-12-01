@@ -190,16 +190,15 @@ def test_hold_index_is_64_months_sept2020_to_dec2025():
 # Stage B report-only helpers
 # --------------------------------------------------------------------------
 
-def test_max_drawdown_hand_computed():
-    # curve: 1 -> 1.1 -> 0.99 -> 1.089 -> 0.9801 ; trough vs. the 1.1 peak
-    # is 0.9801/1.1 - 1 = -0.109
-    r = [0.10, -0.10, 0.10, -0.10]
-    got = tr._max_drawdown(r)
-    assert got == pytest.approx(-0.109, abs=1e-9)
-
-
-def test_max_drawdown_all_nonnegative_is_zero():
-    assert tr._max_drawdown([0.01, 0.0, 0.02]) == pytest.approx(0.0)
+@pytest.mark.parametrize("r,expected", [
+    # curve: 1->1.1->0.99->1.089->0.9801; trough vs 1.1 peak: 0.9801/1.1-1 = -0.109
+    pytest.param([0.10, -0.10, 0.10, -0.10], pytest.approx(-0.109, abs=1e-9),
+        id="max_drawdown_hand_computed"),
+    pytest.param([0.01, 0.0, 0.02], pytest.approx(0.0),
+        id="max_drawdown_all_nonnegative_is_zero"),
+])
+def test_max_drawdown(r, expected):
+    assert tr._max_drawdown(r) == expected
 
 
 def test_expected_shortfall_90_hand_computed():

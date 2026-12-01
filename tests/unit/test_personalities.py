@@ -4,6 +4,8 @@ events, different thresholds -> genuinely different behaviour."""
 import dataclasses
 from datetime import datetime, timezone
 
+import pytest
+
 from director.commentary import lines_for_tick
 from director.personalities import PERSONALITIES, Personality, reacts_to
 from director.policy import DirectorConfig, DirectorState
@@ -25,19 +27,17 @@ def test_three_frozen_personalities():
         assert raised
 
 
-def test_statistician_stays_silent_below_its_high_tier():
-    stat = next(p for p in PERSONALITIES if p.name == "statistician")
-    ev = {"event_type": "signal_resolved", "payload": {"outcome": "loss"}}
-    assert reacts_to(stat, ev, 1) is False
-    assert reacts_to(stat, ev, 3) is True
-
-
-def test_optimist_reacts_to_wins_and_shrugs_at_losses():
-    opt = next(p for p in PERSONALITIES if p.name == "optimist")
-    win = {"event_type": "signal_resolved", "payload": {"outcome": "win"}}
-    loss = {"event_type": "signal_resolved", "payload": {"outcome": "loss"}}
-    assert reacts_to(opt, win, 1) is True
-    assert reacts_to(opt, loss, 1) is False
+@pytest.mark.parametrize("name,checks", [
+    pytest.param("statistician", [("loss", 1, False), ("loss", 3, True)],
+                 id="statistician_stays_silent_below_its_high_tier"),
+    pytest.param("optimist", [("win", 1, True), ("loss", 1, False)],
+                 id="optimist_reacts_to_wins_and_shrugs_at_losses"),
+])
+def test_personality_reacts_to_signal_resolved(name, checks):
+    p = next(x for x in PERSONALITIES if x.name == name)
+    for outcome, tier, expected in checks:
+        ev = {"event_type": "signal_resolved", "payload": {"outcome": outcome}}
+        assert reacts_to(p, ev, tier) is expected
 
 
 def test_same_stream_different_behavior():

@@ -43,14 +43,6 @@ def test_apply_platt_zero_slope_is_valid_not_a_fallback():
     assert apply_calibrator(0.1, artifact) == pytest.approx(0.5)
 
 
-def test_apply_platt_negative_slope_falls_back_to_raw():
-    """A fitted slope a < 0 would invert the ranking (higher raw p -> lower
-    calibrated p) — the one mutation that must survive: flip `a < 0` to
-    `a <= 0` or drop the guard entirely and this test catches it."""
-    artifact = {"method": "platt", "a": -0.5, "b": 0.0}
-    assert apply_calibrator(0.9, artifact) == pytest.approx(0.9)
-
-
 # -- apply_calibrator: isotonic -----------------------------------------
 
 def test_apply_isotonic_interpolates_between_knots():
@@ -64,13 +56,19 @@ def test_apply_isotonic_clips_outside_knot_range():
     assert apply_calibrator(1.0, artifact) == pytest.approx(0.7)
 
 
-def test_apply_isotonic_malformed_knots_falls_back_to_raw():
-    artifact = {"method": "isotonic", "x": [0.0, 0.5], "y": [0.1]}  # mismatched
-    assert apply_calibrator(0.6, artifact) == pytest.approx(0.6)
-
-
-def test_apply_calibrator_unknown_method_falls_back_to_raw():
-    assert apply_calibrator(0.42, {"method": "nonsense"}) == pytest.approx(0.42)
+@pytest.mark.parametrize("p, artifact", [
+    # Fitted slope a < 0 would invert ranking (higher raw p -> lower calibrated
+    # p) — mutation guard: flipping `a < 0` to `a <= 0` or dropping it fails.
+    pytest.param(0.9, {"method": "platt", "a": -0.5, "b": 0.0},
+        id="apply_platt_negative_slope_falls_back_to_raw"),
+    # mismatched x/y knot lengths
+    pytest.param(0.6, {"method": "isotonic", "x": [0.0, 0.5], "y": [0.1]},
+        id="apply_isotonic_malformed_knots_falls_back_to_raw"),
+    pytest.param(0.42, {"method": "nonsense"},
+        id="apply_calibrator_unknown_method_falls_back_to_raw"),
+])
+def test_apply_calibrator_falls_back_to_raw(p, artifact):
+    assert apply_calibrator(p, artifact) == pytest.approx(p)
 
 
 # -- load_calibrator: missing / version mismatch ------------------------

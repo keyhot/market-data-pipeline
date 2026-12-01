@@ -29,38 +29,32 @@ import model.cross_section as mcs  # noqa: E402
 
 # ------------------------------------------------------------------ pass_rule
 
-def test_pass_rule_passes_when_both_clauses_hold():
+@pytest.mark.parametrize("ci_low,gf,expected", [
+    pytest.param(
+        1.0, 98.0,
+        {"1_net_ci_above_0": True, "2_beats_null_p97.5": True, "verdict": "PASS"},
+        id="pass_rule_passes_when_both_clauses_hold"),
+    # An `and`->`or` mutant would PASS this: c2 alone is true (0 is not > 0).
+    pytest.param(
+        0.0, 98.0,
+        {"1_net_ci_above_0": False, "2_beats_null_p97.5": True, "verdict": "FALSIFIED"},
+        id="pass_rule_falsified_when_ci_not_above_zero_despite_beating_null"),
+    # An `and`->`or` mutant would PASS this too: c1 alone is true (below p97.5).
+    pytest.param(
+        1.0, 50.0,
+        {"1_net_ci_above_0": True, "2_beats_null_p97.5": False, "verdict": "FALSIFIED"},
+        id="pass_rule_falsified_when_null_not_beaten_despite_ci_above_zero"),
+    # gf exactly at the null's p97.5 must NOT pass: `>` not `>=`.
+    pytest.param(
+        1.0, float(np.quantile(np.arange(100, dtype=float), 0.975)),
+        {"2_beats_null_p97.5": False},
+        id="pass_rule_c2_boundary_is_strict_greater_than"),
+])
+def test_pass_rule_clauses_and_verdict(ci_low, gf, expected):
     null = np.arange(100, dtype=float)  # p97.5 == 97.525
-    out = csr.pass_rule(net_ci_low_bps=1.0, gf=98.0, null=null)
-    assert out["1_net_ci_above_0"] is True
-    assert out["2_beats_null_p97.5"] is True
-    assert out["verdict"] == "PASS"
-
-
-def test_pass_rule_falsified_when_ci_not_above_zero_despite_beating_null():
-    """An `and`->`or` mutant would PASS this: c2 alone is true."""
-    null = np.arange(100, dtype=float)
-    out = csr.pass_rule(net_ci_low_bps=0.0, gf=98.0, null=null)  # 0 is not > 0
-    assert out["1_net_ci_above_0"] is False
-    assert out["2_beats_null_p97.5"] is True
-    assert out["verdict"] == "FALSIFIED"
-
-
-def test_pass_rule_falsified_when_null_not_beaten_despite_ci_above_zero():
-    """An `and`->`or` mutant would PASS this too: c1 alone is true."""
-    null = np.arange(100, dtype=float)
-    out = csr.pass_rule(net_ci_low_bps=1.0, gf=50.0, null=null)  # below p97.5
-    assert out["1_net_ci_above_0"] is True
-    assert out["2_beats_null_p97.5"] is False
-    assert out["verdict"] == "FALSIFIED"
-
-
-def test_pass_rule_c2_boundary_is_strict_greater_than():
-    """gf exactly at the null's p97.5 must NOT pass: `>` not `>=`."""
-    null = np.arange(100, dtype=float)
-    p975 = float(np.quantile(null, 0.975))
-    out = csr.pass_rule(net_ci_low_bps=1.0, gf=p975, null=null)
-    assert out["2_beats_null_p97.5"] is False
+    out = csr.pass_rule(net_ci_low_bps=ci_low, gf=gf, null=null)
+    for key, val in expected.items():
+        assert out[key] is val if isinstance(val, bool) else out[key] == val
 
 
 # ----------------------------------------------------------------------- _stats

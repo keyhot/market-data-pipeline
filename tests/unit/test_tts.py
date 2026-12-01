@@ -4,6 +4,8 @@ keeps running silently, never raising."""
 
 from pathlib import Path
 
+import pytest
+
 from director.tts import synthesize
 
 
@@ -26,29 +28,19 @@ def test_synthesize_invokes_the_runner_with_voice_and_returns_path(tmp_path):
     assert any("amy" in part for part in calls[0])  # voice threaded into the command
 
 
-def test_synthesize_returns_none_when_piper_is_missing(tmp_path):
-    def failing_runner(cmd, **kw):
-        raise FileNotFoundError("piper not installed")
-
-    assert synthesize("hi", "v", tmp_path / "x.wav", runner=failing_runner) is None
-
-
-def test_synthesize_returns_none_on_nonzero_exit(tmp_path):
-    def bad_runner(cmd, **kw):
-        class R:
-            returncode = 1
-
-        return R()
-
-    assert synthesize("hi", "v", tmp_path / "x.wav", runner=bad_runner) is None
-
-
-def test_synthesize_returns_none_when_no_output_file_produced(tmp_path):
+@pytest.mark.parametrize("returncode,exc", [
+    pytest.param(
+        None, FileNotFoundError("piper not installed"),
+        id="synthesize_returns_none_when_piper_is_missing",
+    ),
+    pytest.param(1, None, id="synthesize_returns_none_on_nonzero_exit"),
     # Runner "succeeds" but writes nothing — treat as failure, not a phantom path.
-    def empty_runner(cmd, **kw):
-        class R:
-            returncode = 0
+    pytest.param(0, None, id="synthesize_returns_none_when_no_output_file_produced"),
+])
+def test_synthesize_returns_none_on_runner_failure(tmp_path, returncode, exc):
+    def runner(cmd, **kw):
+        if exc is not None:
+            raise exc
+        return type("R", (), {"returncode": returncode})()
 
-        return R()
-
-    assert synthesize("hi", "v", tmp_path / "x.wav", runner=empty_runner) is None
+    assert synthesize("hi", "v", tmp_path / "x.wav", runner=runner) is None

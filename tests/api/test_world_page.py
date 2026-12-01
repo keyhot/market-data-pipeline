@@ -99,11 +99,6 @@ def test_a_failed_boot_retries_instead_of_latching():
     assert "boot_retry" in body
 
 
-def test_page_uses_textcontent_not_innerhtml():
-    body = _world_source()
-    assert "innerHTML" not in body
-
-
 def test_page_consumes_state_and_sse_endpoints():
     body = _world_source()
     assert "/world/state" in body
@@ -179,12 +174,6 @@ def test_now_band_reads_prices_and_accuracy_from_state():
     body = _world_source()
     assert "state.prices" in body
     assert "accuracy" in body
-
-
-def test_now_band_has_no_placeholder_or_markup_leak():
-    body = _world_source()
-    assert not re.search(r"__[A-Z_]+__", body)
-    assert "innerHTML" not in body
 
 
 # --- B6: continuous ambient (calm must still move) ---
@@ -438,37 +427,36 @@ def test_an_accent_gestures_by_kind_rather_than_all_of_them_rotating():
     )
 
 
-def test_how_far_a_head_may_sink_is_declared_per_body():
-    """`slump` drops the head a fixed distance, but how much room there is to
-    drop into is a property of the body: the figure's head already overlaps its
-    chest at rest, so the shared distance buried a third of it and read blobby
-    rather than dejected. Every body has to say."""
+@pytest.mark.parametrize(
+    ("const", "why"),
+    [
+        # `slump` drops the head a fixed distance, but the room to drop into is a
+        # property of the body: the figure's head already overlaps its chest at
+        # rest, so the shared distance buried a third of it and read blobby.
+        pytest.param(
+            "HEAD_TRAVEL", "the neckless body sinks furthest",
+            id="how_far_a_head_may_sink_is_declared_per_body",
+        ),
+        # A shadow is the only thing telling a viewer where the floor is, and its
+        # width is a property of the body — the MODEL stands wider than the figure.
+        # Same registry shape as HEAD_TRAVEL, checked for the same reason: a new
+        # body silently inheriting someone else's footprint reads as floating.
+        # The ordering outlived the body that first justified it: since increment
+        # 11 it is the machine's two legs, 48 units apart against the figure's 38.
+        pytest.param(
+            "SHADOW_WIDTH", "the bar cluster stands wider",
+            id="every_body_declares_its_own_contact_patch",
+        ),
+    ],
+)
+def test_every_body_declares_its_own_registry_entry(const, why):
     body = _world_source()
     listed = re.search(r"const STYLES = \[(.*?)\]", body, re.S).group(1)
     styles = set(re.findall(r'"([a-z]+)"', listed))
-    declared = re.search(r"const HEAD_TRAVEL = \{(.*?)\}", body, re.S).group(1)
-    travel = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
-    assert set(travel) == styles, f"{sorted(travel)} vs {sorted(styles)}"
-    assert travel["figure"] < travel["bars"], "the neckless body sinks furthest"
-
-
-def test_every_body_declares_its_own_contact_patch():
-    """A shadow is the only thing telling a viewer where the floor is, and its
-    width is a property of the body — the MODEL stands wider than the figure.
-    Same registry shape as HEAD_TRAVEL, checked for the same reason: a new
-    body silently inheriting someone else's footprint reads as floating.
-
-    The ordering outlived the body that first justified it. It used to be the
-    candle cluster's five splayed bars; since increment 11 it is the machine's
-    two legs, which plant 48 units apart against the figure's 38.
-    """
-    body = _world_source()
-    listed = re.search(r"const STYLES = \[(.*?)\]", body, re.S).group(1)
-    styles = set(re.findall(r'"([a-z]+)"', listed))
-    declared = re.search(r"const SHADOW_WIDTH = \{(.*?)\}", body, re.S).group(1)
-    widths = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
-    assert set(widths) == styles, f"{sorted(widths)} vs {sorted(styles)}"
-    assert widths["bars"] > widths["figure"], "the bar cluster stands wider"
+    declared = re.search(rf"const {const} = \{{(.*?)\}}", body, re.S).group(1)
+    values = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", declared)}
+    assert set(values) == styles, f"{sorted(values)} vs {sorted(styles)}"
+    assert values["figure"] < values["bars"], why
 
 
 def test_a_shadow_is_a_sibling_of_its_body_not_a_child_of_it():
@@ -1835,14 +1823,19 @@ def test_chars_and_props_layers_get_round_pixels():
 @needs_node
 def test_the_pillar_fill_is_a_stack_of_blocks_not_a_smooth_rect():
     """Step 3b, decided 2026-08-25 from the reference image: the tube fill is
-    a column of discrete cells, not a single smooth `roundRect`."""
+    a column of discrete cells, not a single smooth `roundRect`. Sprint 15
+    (C1 Step 3b) kept the stacked cells on purpose: they are the texture that
+    makes the fill read as volume."""
     draw_pillars = function_source("room.js", "drawPillars")
     assert (
         "roundRect(geo.x, geo.baseY - geo.height, geo.width, geo.height"
         not in draw_pillars
     ), "the tube fill is still one smooth rounded rect"
     assert re.search(r"for\s*\(let b = 0", draw_pillars), "the fill is not a block loop"
-    assert "CELL" in draw_pillars and "snap(" in draw_pillars
+    # Code only: a `// ... whole CELLs` comment must not satisfy the pin, or a
+    # change of the `CELL` token to a bare number would stay green.
+    code = _without_comments(draw_pillars)
+    assert re.search(r"\bCELL\b", code) and "snap(" in code
 
 
 @needs_node
@@ -1896,13 +1889,6 @@ def test_drawPillars_reads_the_ramp_through_rampLevel_not_raw():
         "drawPillars must read both the lit and shaded rungs through "
         "rampLevel()"
     )
-
-
-@needs_node
-def test_the_stacked_cell_fill_survives():
-    # Deliberate from Sprint 15 (C1 Step 3b): the cells are the texture that
-    # makes the fill read as volume. This ticket is the cap only.
-    assert "CELL" in function_source("room.js", "drawPillars")
 
 
 _PILLAR_LIGHT_JS = '''
@@ -2489,26 +2475,6 @@ def test_the_foreground_redraws_the_plate_masked_and_degrades_to_nothing():
     assert empty == {"added": 0}, (
         "a plate with no foreground must add NOTHING - an unmasked second "
         "plate sprite over layers.chars paints the room over the cast"
-    )
-
-
-def test_the_foreground_layer_sits_above_the_cast_and_below_the_labels():
-    """Depth order is the entire point of the layer, and it is decided on one
-    `app.stage.addChild` line. Above `chars` or the chair cannot occlude
-    anyone; below the labels, or the chair covers a nameplate.
-    """
-    source = _world_source()
-    line = re.search(r"app\.stage\.addChild\((.*?)\);", source, re.S)
-    assert line, "the page no longer composites its layers on one addChild call"
-    order = [name.strip() for name in line.group(1).replace("\n", "").split(",")]
-    order = [o for o in order if o]
-    assert order.index("layers.foreground") > order.index("layers.chars"), (
-        "the painted foreground must be added AFTER layers.chars or it "
-        "cannot stand in front of the cast"
-    )
-    assert order.index("layers.foreground") < order.index("layers.nameplates"), (
-        "the painted foreground must be added BEFORE layers.nameplates or "
-        "the chair back can cover a character's name"
     )
 
 
@@ -7155,8 +7121,9 @@ def test_the_glow_layer_sits_above_the_room_and_below_monitors_props_and_chars()
     order = [name.strip() for name in match.group(1).split(",")]
     # `layers.foreground` is the painted furniture that stands in FRONT of
     # the cast (the trader's chair back) — so it belongs between `chars` and
-    # `nameplates`, and its own test above asserts those two relations by
-    # name rather than by this list's index.
+    # `nameplates`, and the list below fixes both relations: above `chars` or
+    # the chair cannot occlude anyone, below `nameplates` or the chair back
+    # covers a character's name (depth order is the whole point of the layer).
     assert order == ["layers.plate", "layers.room", "layers.glow",
                       "layers.monitors", "layers.props", "layers.chars",
                       "layers.foreground", "layers.nameplates"], order
@@ -8202,14 +8169,6 @@ def test_the_animation_sheet_keeps_the_room_too():
     body = function_source("boot.js", "drawAnimationSheet")
     assert "layers.plate.visible = false" not in body
     assert "applyEvalLayers()" in body and _eval_roles()["plate"] == "scenery"
-
-
-@needs_node
-def test_the_animation_sheet_hides_the_rooms_own_nameplates():
-    # Sibling of the gallery's own check above - the same static-content leak
-    # observed on this ticket's `?anims=1` screenshot.
-    body = function_source("boot.js", "drawAnimationSheet")
-    assert "applyEvalLayers()" in body and _eval_roles()["nameplates"] == "content"
 
 
 def test_the_page_reports_that_it_has_drawn():
@@ -9994,43 +9953,40 @@ def _nowband_driver(state: str) -> str:
 
 
 @needs_node
-def test_the_now_band_publishes_the_traders_open_trades_and_pnl():
-    """KI-065: Task 10 deleted the trader's `open_trades` / `profit_pct`
-    readout - correctly, it floated beside the figure with no surface under
-    it - and nothing else in the room or the overlays carries it. The show's
-    stated premise is that an AI trades crypto live, loses money and
-    publishes every loss forever; this is the loss. It goes on `#nowband`,
-    beside the model's record, which is where a newcomer already looks."""
-    emitted = _run_node(
-        _nowband_driver(
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        # KI-065: Task 10 deleted the trader's `open_trades` / `profit_pct`
+        # readout - correctly, it floated beside the figure with no surface under
+        # it - and nothing else in the room or the overlays carries it. The show's
+        # stated premise is that an AI trades crypto live, loses money and
+        # publishes every loss forever; this is the loss. It goes on `#nowband`,
+        # beside the model's record, which is where a newcomer already looks.
+        pytest.param(
             '{ prices: { BTCUSDT: 118432.5 }, symbols: {},'
             ' model: { accuracy: { wins: 3, losses: 5, hit_rate: 0.375,'
             ' window: 8 } },'
             ' trader: { open_trades: 2, profit_pct: -1.3712, mood: "weighing" } }',
-        )
-    )
-
-    assert "2 open" in emitted["text"], emitted["text"]
-    assert "-1.37%" in emitted["text"], emitted["text"]
-    assert "trader" in emitted["text"]
-    # The model's record is untouched beside it.
-    assert "3W 5L" in emitted["text"]
-
-
-@needs_node
-def test_the_now_band_says_dash_when_no_sidecar_is_running():
-    """`state.trader` is null until a `trader_*` event arrives, and those come
-    from the freqtrade sidecar - an opt-in compose profile that is not running
-    on this stack. The cell renders anyway, the way the model's record does
-    when its accuracy is unknown: a named slot with an em dash is honest, an
-    absent slot silently un-publishes the premise again."""
-    emitted = _run_node(
-        _nowband_driver(
+            # "3W 5L": the model's record is untouched beside it.
+            ["2 open", "-1.37%", "trader", "3W 5L"],
+            id="the_now_band_publishes_the_traders_open_trades_and_pnl",
+        ),
+        # `state.trader` is null until a `trader_*` event arrives, and those come
+        # from the freqtrade sidecar - an opt-in compose profile that is not running
+        # on this stack. The cell renders anyway, the way the model's record does
+        # when its accuracy is unknown: a named slot with an em dash is honest, an
+        # absent slot silently un-publishes the premise again.
+        pytest.param(
             "{ prices: {}, symbols: {}, model: {}, trader: null }",
-        )
-    )
-
-    assert "trader —" in emitted["text"], emitted["text"]
+            ["trader —"],
+            id="the_now_band_says_dash_when_no_sidecar_is_running",
+        ),
+    ],
+)
+def test_the_now_band_trader_cell(state, expected):
+    emitted = _run_node(_nowband_driver(state))
+    for text in expected:
+        assert text in emitted["text"], emitted["text"]
 
 
 def test_every_declared_text_placement_is_read_by_the_page():

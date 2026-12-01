@@ -45,21 +45,20 @@ def _state(recent):
     return {"recent": recent, "symbols": {}, "stream": {"state": "down"}}
 
 
-def test_a_salient_event_does_not_pull_the_program_off_the_standby_card():
+@pytest.mark.parametrize("minutes,events", [
+    pytest.param(
+        5, [_ev("big_move", 3)],
+        id="a_salient_event_does_not_pull_the_program_off_the_standby_card",
+    ),
+    # Decay-to-home is the other exit from a scene, and a long outage is when it
+    # fires: nothing salient, and the dwell timer running.
+    pytest.param(30, [], id="the_standby_card_does_not_decay_to_home_either"),
+])
+def test_standby_card_is_held(minutes, events):
     ds = DirectorState(
-        current_scene=SCENE_STANDBY, last_switch=BASE - timedelta(minutes=5)
+        current_scene=SCENE_STANDBY, last_switch=BASE - timedelta(minutes=minutes)
     )
-    scene = choose_scene(_state([_ev("big_move", 3)]), ds, BASE, DirectorConfig())
-    assert scene == SCENE_STANDBY
-
-
-def test_the_standby_card_does_not_decay_to_home_either():
-    """Decay-to-home is the other way out of a scene, and a long outage is
-    exactly when it fires: nothing salient, and the dwell timer running."""
-    ds = DirectorState(
-        current_scene=SCENE_STANDBY, last_switch=BASE - timedelta(minutes=30)
-    )
-    assert choose_scene(_state([]), ds, BASE, DirectorConfig()) == SCENE_STANDBY
+    assert choose_scene(_state(events), ds, BASE, DirectorConfig()) == SCENE_STANDBY
 
 
 def test_every_built_scene_belongs_to_the_director_or_the_watchdog():

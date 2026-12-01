@@ -5,6 +5,7 @@ path still tolerates a re-fire once the unique index exists."""
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
+import pytest
 
 from ingestion.binance_provider import BinanceProvider
 from scripts.backfill_world_events import (
@@ -118,18 +119,14 @@ def test_apply_cooldown_suppresses_same_type_within_the_window():
     assert len(kept) == 2
 
 
-def test_apply_cooldown_is_per_event_type():
+@pytest.mark.parametrize("event_type, symbol", [
+    pytest.param("streak", "BTCUSDT", id="apply_cooldown_is_per_event_type"),
+    pytest.param("big_move", "ETHUSDT", id="apply_cooldown_is_per_symbol"),
+])
+def test_apply_cooldown_keeps_events_differing_in_one_key(event_type, symbol):
     events = [
         {"event_type": "big_move", "symbol": "BTCUSDT", "occurred_at": BASE},
-        {"event_type": "streak", "symbol": "BTCUSDT", "occurred_at": BASE},
-    ]
-    assert len(apply_cooldown(events, cooldown_minutes=30)) == 2
-
-
-def test_apply_cooldown_is_per_symbol():
-    events = [
-        {"event_type": "big_move", "symbol": "BTCUSDT", "occurred_at": BASE},
-        {"event_type": "big_move", "symbol": "ETHUSDT", "occurred_at": BASE},
+        {"event_type": event_type, "symbol": symbol, "occurred_at": BASE},
     ]
     assert len(apply_cooldown(events, cooldown_minutes=30)) == 2
 

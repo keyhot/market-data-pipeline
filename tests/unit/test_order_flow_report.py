@@ -66,32 +66,21 @@ def _patch(monkeypatch, low, high):
     monkeypatch.setattr(ofr, "delta_auc_ci", lambda oos, arm="flow": (low, low, high))
 
 
-def test_report_void_when_control_at_or_below_threshold(monkeypatch):
-    """control == CONTROL_MIN_DELTA exactly must VOID: the gate is
-    `control <= CONTROL_MIN_DELTA`, and a `<=`->`<` mutant would let this
-    slip through to PASS/FAIL instead."""
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos = _make_oos([True, True, True, True], control_delta=ofr.CONTROL_MIN_DELTA)
-    assert ofr.report("BTCUSDT", oos, corr=0.1) == "VOID"
-
-
-def test_report_passes_when_control_ok_ci_above_zero_three_years(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos = _make_oos([True, True, True, False], control_delta=0.5)
-    verdict = ofr.report("BTCUSDT", oos, corr=0.1)
-    assert verdict == "PASS"
-
-
-def test_report_fails_when_ci_not_above_zero_despite_positive_years(monkeypatch):
-    _patch(monkeypatch, low=0.0, high=0.02)
-    oos = _make_oos([True, True, True, True], control_delta=0.5)
-    assert ofr.report("BTCUSDT", oos, corr=0.1) == "FAIL"
-
-
-def test_report_fails_when_too_few_positive_years_despite_ci(monkeypatch):
-    _patch(monkeypatch, low=0.01, high=0.02)
-    oos = _make_oos([True, True, False, False], control_delta=0.5)
-    assert ofr.report("BTCUSDT", oos, corr=0.1) == "FAIL"
+@pytest.mark.parametrize("low,years,control_delta,expected", [
+    # control == CONTROL_MIN_DELTA must VOID (`<=` gate; catches a `<=`->`<` mutant).
+    pytest.param(0.01, [True, True, True, True], ofr.CONTROL_MIN_DELTA, "VOID",
+        id="report_void_when_control_at_or_below_threshold"),
+    pytest.param(0.01, [True, True, True, False], 0.5, "PASS",
+        id="report_passes_when_control_ok_ci_above_zero_three_years"),
+    pytest.param(0.0, [True, True, True, True], 0.5, "FAIL",
+        id="report_fails_when_ci_not_above_zero_despite_positive_years"),
+    pytest.param(0.01, [True, True, False, False], 0.5, "FAIL",
+        id="report_fails_when_too_few_positive_years_despite_ci"),
+])
+def test_report_verdicts(monkeypatch, low, years, control_delta, expected):
+    _patch(monkeypatch, low=low, high=0.02)
+    oos = _make_oos(years, control_delta=control_delta)
+    assert ofr.report("BTCUSDT", oos, corr=0.1) == expected
 
 
 def test_report_persists_result_json(monkeypatch, tmp_path):

@@ -193,77 +193,60 @@ def _dump_file(directory: Path, name: str, body: bytes) -> Path:
     return path
 
 
-def test_a_zero_byte_file_is_not_a_verified_dump(tmp_path):
-    assert not is_verified_dump(_dump_file(tmp_path, "market_data_a.dump", b""))
+@pytest.mark.parametrize("tag,body,expected", [
+    pytest.param("a", b"", False, id="a_zero_byte_file_is_not_a_verified_dump"),
+    pytest.param("b", b"service \"postgres\" is not running\n" * 100, False,
+                 id="a_file_without_the_archive_magic_is_not_a_verified_dump"),
+    pytest.param("c", PGDMP + b"\x00" * 4096, True,
+                 id="a_custom_format_archive_is_a_verified_dump"),
+])
+def test_is_verified_dump_checks(tmp_path, tag, body, expected):
+    path = _dump_file(tmp_path, f"market_data_{tag}.dump", body)
+    assert bool(is_verified_dump(path)) is expected
 
 
-def test_a_file_without_the_archive_magic_is_not_a_verified_dump(tmp_path):
-    body = b"service \"postgres\" is not running\n" * 100
-    assert not is_verified_dump(_dump_file(tmp_path, "market_data_b.dump", body))
-
-
-def test_a_custom_format_archive_is_a_verified_dump(tmp_path):
-    body = PGDMP + b"\x00" * 4096
-    assert is_verified_dump(_dump_file(tmp_path, "market_data_c.dump", body))
-
-
-def test_only_the_newest_verified_dumps_are_kept(tmp_path):
-    files = [
-        _dump_file(
-            tmp_path, f"market_data_2026-08-{day:02d}.dump", PGDMP + b"\x00" * 99
-        )
-        for day in (10, 11, 12, 13)
-    ]
-    for offset, path in enumerate(files):
-        os.utime(path, (1_700_000_000 + offset, 1_700_000_000 + offset))
-
-    pruned = dumps_to_prune(tmp_path, keep=2)
-
-    assert sorted(p.name for p in pruned) == [
-        "market_data_2026-08-10.dump",
-        "market_data_2026-08-11.dump",
-    ]
-
-
-def test_an_unverified_dump_never_counts_toward_the_keep_quota(tmp_path):
-    """The 15-failed-nights scenario: empty dumps must not push good ones out
-    of the window that protects them."""
-    good = _dump_file(tmp_path, "market_data_old.dump", PGDMP + b"\x00" * 99)
-    os.utime(good, (1_700_000_000, 1_700_000_000))
-    for day in range(3):
-        empty = _dump_file(tmp_path, f"market_data_empty_{day}.dump", b"")
-        os.utime(empty, (1_700_001_000 + day, 1_700_001_000 + day))
-
-    pruned = dumps_to_prune(tmp_path, keep=2)
-
-    assert good not in pruned
-    assert len(pruned) == 3
-
-
-def test_fewer_verified_dumps_than_the_quota_prunes_none_of_them(tmp_path):
-    for day in (10, 11):
-        _dump_file(tmp_path, f"market_data_{day}.dump", PGDMP + b"\x00" * 99)
-
-    assert dumps_to_prune(tmp_path, keep=14) == []
-
-
-def test_pruning_ignores_files_that_are_not_dumps(tmp_path):
-    (tmp_path / "backup.log").write_text("[backup] ...\n")
-    (tmp_path / "last_status.json").write_text("{}")
-
-    assert dumps_to_prune(tmp_path, keep=1) == []
-
-
-def test_a_partial_dump_in_flight_is_never_pruned(tmp_path):
-    """The script writes to `.dump.part` and renames on success; a prune that
-    ran concurrently must not delete the run in progress."""
-    part = _dump_file(tmp_path, "market_data_now.dump.part", b"")
-    good = _dump_file(tmp_path, "market_data_old.dump", PGDMP + b"\x00" * 99)
-
-    pruned = dumps_to_prune(tmp_path, keep=1)
-
-    assert part not in pruned
-    assert good not in pruned
+@pytest.mark.parametrize("files,keep,expected", [
+    pytest.param(
+        [
+            (f"market_data_2026-08-{d:02d}.dump", None, 1_700_000_000 + i)
+            for i, d in enumerate((10, 11, 12, 13))
+        ],
+        2, ["market_data_2026-08-10.dump", "market_data_2026-08-11.dump"],
+        id="only_the_newest_verified_dumps_are_kept",
+    ),
+    # 15-failed-nights scenario: empty dumps must not push good ones out of
+    # the keep window that protects them.
+    pytest.param(
+        [("market_data_old.dump", None, 1_700_000_000)]
+        + [(f"market_data_empty_{d}.dump", b"", 1_700_001_000 + d) for d in range(3)],
+        2, [f"market_data_empty_{d}.dump" for d in range(3)],
+        id="an_unverified_dump_never_counts_toward_the_keep_quota",
+    ),
+    pytest.param(
+        [(f"market_data_{d}.dump", None, None) for d in (10, 11)], 14, [],
+        id="fewer_verified_dumps_than_the_quota_prunes_none_of_them",
+    ),
+    pytest.param(
+        [("backup.log", b"[backup] ...\n", None), ("last_status.json", b"{}", None)],
+        1, [], id="pruning_ignores_files_that_are_not_dumps",
+    ),
+    # Script writes to `.dump.part` and renames on success; a concurrent prune
+    # must not delete the run in progress.
+    pytest.param(
+        [
+            ("market_data_now.dump.part", b"", None),
+            ("market_data_old.dump", None, None),
+        ],
+        1, [], id="a_partial_dump_in_flight_is_never_pruned",
+    ),
+])
+def test_dumps_to_prune_retention(tmp_path, files, keep, expected):
+    valid = PGDMP + b"\x00" * 99
+    for name, body, mtime in files:
+        path = _dump_file(tmp_path, name, valid if body is None else body)
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+    assert sorted(p.name for p in dumps_to_prune(tmp_path, keep=keep)) == expected
 
 
 @pytest.mark.parametrize("keep", [0, -1])
@@ -307,22 +290,17 @@ def test_the_status_file_says_how_the_run_was_started(tmp_path):
     assert json.loads(status_file.read_text())["trigger"] == "unknown"
 
 
-def test_a_dry_run_deletes_nothing(tmp_path):
-    """--dry-run is the gate used before pointing this at real backups."""
-    keep_me = _dump_file(tmp_path, "market_data_a.dump", PGDMP + b"\x00" * 99)
-    doomed_if_real = _dump_file(tmp_path, "market_data_b.dump", b"")
-
-    main([str(tmp_path), "--keep", "1", "--dry-run"])
-
-    assert keep_me.exists() and doomed_if_real.exists()
-
-
-def test_without_dry_run_the_unverified_file_is_actually_deleted(tmp_path):
-    """The other half: the flag has to make a difference."""
+@pytest.mark.parametrize("extra_args,doomed_survives", [
+    # --dry-run is the gate used before pointing this at real backups.
+    pytest.param(["--dry-run"], True, id="a_dry_run_deletes_nothing"),
+    # The other half: the flag has to make a difference.
+    pytest.param(
+        [], False, id="without_dry_run_the_unverified_file_is_actually_deleted",
+    ),
+])
+def test_main_dry_run_flag(tmp_path, extra_args, doomed_survives):
     keep_me = _dump_file(tmp_path, "market_data_a.dump", PGDMP + b"\x00" * 99)
     doomed = _dump_file(tmp_path, "market_data_b.dump", b"")
-
-    main([str(tmp_path), "--keep", "1"])
-
+    main([str(tmp_path), "--keep", "1", *extra_args])
     assert keep_me.exists()
-    assert not doomed.exists()
+    assert doomed.exists() is doomed_survives

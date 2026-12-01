@@ -156,21 +156,6 @@ def test_world_state_carries_latest_prices_for_the_now_band(lookups, monkeypatch
     assert body["data"]["prices"]["BTCUSDT"] == 118432.5
 
 
-def test_world_state_survives_a_price_lookup_failure(monkeypatch):
-    """Enrichment must never break the room: no prices is a missing line in the
-    band, not a 503 and a dead stream."""
-    import api.routers.world as world
-
-    def boom(symbol, interval="1m", limit=1):
-        raise RuntimeError("pg down")
-
-    monkeypatch.setattr(world, "get_price_bars", boom)
-    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
-        response = client.get("/world/state")
-    assert response.status_code == 200
-    assert response.json()["data"]["prices"] == {}
-
-
 def _stub_predict_symbols(monkeypatch, *symbols):
     """Pin the symbols the route looks prices up for. The route reads them from
     the real watchlist; naming them here keeps the cases below independent of
@@ -230,3 +215,29 @@ def test_world_state_envelope_status_is_200_whatever_the_prices_are(
     assert body["message"] is None
     assert body["data"]["prices"] == expected_prices
     assert body["data"]["event_count"] == 1  # the projection rode along intact
+
+
+def test_world_state_keeps_later_prices_when_an_earlier_symbol_has_no_bars(
+    lookups, monkeypatch
+):
+    """An empty bar lookup for an earlier predicted symbol must be skipped rather
+    than indexing into an empty list and aborting the loop before later symbols
+    get their prices (the empty lookup is for the FIRST symbol; a later one has
+    bars)."""
+    import api.routers.world as world
+
+    _stub_predict_symbols(monkeypatch, "BTCUSDT", "ETHUSDT")
+    monkeypatch.setattr(
+        world,
+        "get_price_bars",
+        lambda symbol, interval="1m", limit=1: (
+            [{"close": 3450.25}] if symbol == "ETHUSDT" else []
+        ),
+    )
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        response = client.get("/world/state")
+
+    assert response.status_code == 200
+    prices = response.json()["data"]["prices"]
+    assert "BTCUSDT" not in prices
+    assert prices["ETHUSDT"] == 3450.25

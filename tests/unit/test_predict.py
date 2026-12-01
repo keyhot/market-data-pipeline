@@ -147,17 +147,13 @@ def test_training_records_the_cutoff_as_a_holdout_quantile(monkeypatch):
     assert metrics["gate_quantile"] == 0.8
 
 
-def test_predict_short_history_returns_none(written, monkeypatch):
+@pytest.mark.parametrize("bars", [
+    pytest.param(_bars(n=30), id="predict_short_history_returns_none"),
+    pytest.param(pd.DataFrame(), id="predict_empty_bars_returns_none"),
+])
+def test_predict_insufficient_bars_returns_none(written, monkeypatch, bars):
     _train_live(monkeypatch)
-
-    assert predict("TESTCOIN", "1m", bars=_bars(n=30)) is None
-    assert written == []
-
-
-def test_predict_empty_bars_returns_none(written, monkeypatch):
-    _train_live(monkeypatch)
-
-    assert predict("TESTCOIN", "1m", bars=pd.DataFrame()) is None
+    assert predict("TESTCOIN", "1m", bars=bars) is None
     assert written == []
 
 
