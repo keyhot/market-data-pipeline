@@ -223,7 +223,7 @@ def make_refuse(nodeid: str, attempts: list[str]):
             attempts.append(what)
         raise NetworkBlocked(
             f"{nodeid}: the unit suite reaches no network ({what}: {reason}). "
-            "Stub the client at its seam, as tests/unit/test_scheduler_service.py "
+            "Stub the client at its seam, as tests/scheduler/test_scheduler_service.py "
             "does for the scheduler jobs; a server the test starts itself on an "
             "ephemeral loopback port is allowed. See tests/net_guard.py."
         )

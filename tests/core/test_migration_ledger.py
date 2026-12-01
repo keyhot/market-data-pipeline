@@ -362,6 +362,9 @@ class TestCheckMigrationLedger:
         assert len(records) == 1
         assert "migrate_013" in records[0].getMessage()
         assert "migrate_012" not in records[0].getMessage()
+        # The fixture listens on the logger object, so a stale name string would
+        # pass every test here; pin the name itself (restructure P7-P10 review).
+        assert migrations.logger.name == "core.db.migrations"
 
     def test_names_every_missing_migration_in_one_warning(
         self, monkeypatch, tmp_path, db_configured, ledger_logs
