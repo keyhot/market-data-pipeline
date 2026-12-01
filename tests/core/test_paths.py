@@ -42,9 +42,11 @@ def test_each_anchor_is_its_directory_under_the_root(anchor, relative):
     assert getattr(paths, anchor) == REPO / relative
 
 
-@pytest.mark.parametrize(
-    "anchor", ["CONFIG_DIR", "STATIC_DIR", "MIGRATIONS_DIR", "ARTIFACTS_DIR"]
-)
+# ARTIFACTS_DIR is not here: `model/artifacts/` is gitignored runtime output, so
+# a fresh checkout has no such directory. Its path is pinned by value in the
+# test above (`test_each_anchor_is_its_directory_under_the_root`, the
+# `ARTIFACTS_DIR-model/artifacts` case).
+@pytest.mark.parametrize("anchor", ["CONFIG_DIR", "STATIC_DIR", "MIGRATIONS_DIR"])
 def test_the_tracked_directories_exist(anchor):
     assert getattr(paths, anchor).is_dir()
 
