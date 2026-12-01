@@ -180,7 +180,7 @@ services:
     # permanent, so once started it should stay up; coverage is recorded
     # per minute in liquidation_coverage, and an absent minute is a gap.
     profiles: ["recorder"]
-    command: python scripts/liquidation_recorder.py
+    command: python -m ingestion.liquidations
     environment:
       LIQUIDATION_RECORDER_ENABLED: ${LIQUIDATION_RECORDER_ENABLED:-1}
       DEPLOY_ROLE: ${DEPLOY_ROLE:-dev}
