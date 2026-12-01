@@ -3,7 +3,7 @@
 world's permanent memory.
 
 These three are what **public-broadcast uptime** is computed from
-(``scripts/soak_report.compute_broadcast_uptime``). OBS pushing to the ingest
+(``stream.soak_report.compute_broadcast_uptime``). OBS pushing to the ingest
 key proves nothing about whether anyone could watch — on 2026-07-27 the stream
 pushed for ~4h with no active broadcast. This log is the difference between
 "the encoder was up" and "the stream was public", and the soak report reports

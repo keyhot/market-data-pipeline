@@ -49,68 +49,8 @@ frame parsers, `kraken.py` the Kraken polled history, its minute aggregates and
 `CoverageTracker`; `settings.py`, `buffer.py`, `recorder.py` and `store.py` are the
 runner's side (clock, sockets, Postgres) and `__main__.py` is the entry point
 (`python -m ingestion.liquidations`).
+
+Restructure P10 removed the P6 re-exports: this `__init__` imports and exports nothing.
+Import a name from the module that defines it (`ingestion.liquidations.records`,
+`.parse`, `.kraken`, ...); a pin in tests/guards/test_import_boundaries.py keeps it so.
 """
-
-from ingestion.liquidations.kraken import (
-    KRAKEN_COVERAGE_MAX_MINUTES,
-    CoverageTracker,
-    KrakenContract,
-    KrakenMinuteAgg,
-    KrakenTrade,
-    aggregate_kraken_minutes,
-    kraken_contracts,
-    kraken_coverage_minutes,
-    kraken_gap,
-    kraken_liquidations,
-    kraken_new_trades,
-    parse_kraken_history,
-)
-from ingestion.liquidations.parse import (
-    OkxContract,
-    okx_contracts,
-    parse_binance,
-    parse_bybit,
-    parse_okx,
-    parse_okx_data,
-)
-from ingestion.liquidations.records import (
-    BINANCE,
-    BYBIT,
-    LONG,
-    OKX,
-    SHORT,
-    Liquidation,
-)
-
-# Re-export until P10: the names the tests, the store and the recorder import from the
-# package today (the old module `ingestion/liquidations.py`). Rule F of the boundary
-# guard: only `records`, `parse` and `kraken` names, never `store`, `recorder`,
-# `buffer` or `settings` (they import the records through this package, so no cycle
-# can form through here). A test that patches a name patches the module that looks it
-# up, not this package.
-__all__ = [
-    "BINANCE",
-    "BYBIT",
-    "CoverageTracker",
-    "KRAKEN_COVERAGE_MAX_MINUTES",
-    "KrakenContract",
-    "KrakenMinuteAgg",
-    "KrakenTrade",
-    "LONG",
-    "Liquidation",
-    "OKX",
-    "OkxContract",
-    "SHORT",
-    "aggregate_kraken_minutes",
-    "kraken_contracts",
-    "kraken_coverage_minutes",
-    "kraken_gap",
-    "kraken_liquidations",
-    "kraken_new_trades",
-    "okx_contracts",
-    "parse_binance",
-    "parse_bybit",
-    "parse_kraken_history",
-    "parse_okx",
-    "parse_okx_data",
-]

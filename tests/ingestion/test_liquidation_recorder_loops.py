@@ -22,14 +22,10 @@ import socket
 import pytest
 
 import ingestion.liquidations.recorder as lr
-from ingestion.liquidations import (
-    BINANCE,
-    BYBIT,
-    OKX,
-    parse_binance,
-    parse_kraken_history,
-)
+from ingestion.liquidations.kraken import parse_kraken_history
+from ingestion.liquidations.parse import parse_binance
 from ingestion.liquidations.recorder import LiquidationRecorder
+from ingestion.liquidations.records import BINANCE, BYBIT, OKX
 from ingestion.liquidations.settings import (
     FLUSH_EVERY_S,
     PING_EVERY_S,

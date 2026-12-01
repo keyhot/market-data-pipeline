@@ -4,8 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ingestion.liquidations import KrakenContract, parse_binance
 from ingestion.liquidations.buffer import Buffer
+from ingestion.liquidations.kraken import KrakenContract
+from ingestion.liquidations.parse import parse_binance
 from ingestion.liquidations.recorder import LiquidationRecorder
 from ingestion.liquidations.settings import recorder_enabled
 from tests.ingestion.test_liquidations import (

@@ -189,9 +189,11 @@ poetry run python -m stream.watchdog                       # or the systemd unit
 Layout constants live in `stream/obs/scene.py`; every source is a browser source, so
 **the pages are the scene**. `stream/soak_report.py` computes uptime from the recorded
 events. The watchdog, scene spec and soak report are importable modules in `stream/`
-(art tools in `tools/`); `scripts/soak_report.py`, `scripts/measure_chair.py` and
-`scripts/prepare_plate.py` are thin entry points over them. The old
-`scripts/stream_ctl.py`, `scripts/stream_watchdog.py`, `scripts/music_bed.py`,
+(art tools in `tools/`). Run the soak report as `poetry run python -m stream.soak_report
+--hours 24`, and the art tools as `poetry run python -m tools.measure_chair` and
+`poetry run python -m tools.prepare_plate` (restructure P10 retired the old
+`scripts/soak_report.py`, `scripts/measure_chair.py` and `scripts/prepare_plate.py`
+wrappers). The old `scripts/stream_ctl.py`, `scripts/stream_watchdog.py`, `scripts/music_bed.py`,
 `director/service.py` and `broadcast/service.py` paths are shims that run the same code
 until the systemd units are edited (restructure P3); the commands above are the new forms.
 

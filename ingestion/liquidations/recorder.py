@@ -54,7 +54,6 @@ from datetime import datetime
 
 import websockets
 
-from ingestion.liquidations import BINANCE, BYBIT, OKX
 from ingestion.liquidations.buffer import Buffer, _kraken_mark_seen
 from ingestion.liquidations.kraken import (
     CoverageTracker,
@@ -76,6 +75,7 @@ from ingestion.liquidations.parse import (
     parse_okx,
     parse_okx_data,
 )
+from ingestion.liquidations.records import BINANCE, BYBIT, OKX
 from ingestion.liquidations.settings import (
     _BACKOFF_INITIAL_S,
     _BACKOFF_MAX_S,

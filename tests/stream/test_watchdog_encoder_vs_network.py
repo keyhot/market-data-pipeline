@@ -26,7 +26,8 @@ fixing a truthfulness bug by corrupting the record it is measured against.
 
 import pytest
 
-from stream.watchdog import WatchdogConfig, WatchdogState, tick
+from stream.watchdog.config import WatchdogConfig, WatchdogState
+from stream.watchdog.tick import tick
 from world.state import STREAM_DEGRADED_REASONS, is_degraded_stream_event
 
 CFG = WatchdogConfig()

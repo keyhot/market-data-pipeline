@@ -24,33 +24,24 @@ from stream.soak_report import (
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_soak_report_runs_as_the_documented_script(tmp_path):
-    """KI-007: running `scripts/soak_report.py` must put the repo root on
-    sys.path so `storage` imports. Execute the module's top level exactly as a
-    script does — its sys.path insert runs — but skip main() (and thus the DB)
-    via run_name, then prove `storage` is now importable.
-
-    Run from a *neutral* cwd with empty PYTHONPATH: otherwise `python -c` puts
-    cwd (the repo root) on the path as sys.path[0] and `storage` imports for the
-    wrong reason. From tmp_path, only soak_report's own insert can add the repo
-    root — run_path adds scripts/, never the repo root — so this stays RED
-    without the fix (proven: a no-op script in its place raises ModuleNotFound)."""
+def test_soak_report_runs_as_the_documented_script():
+    """KI-007, after P10 retired `scripts/soak_report.py`: the documented command is
+    `python -m stream.soak_report`, run from the repo root. `-m` puts the root on
+    sys.path itself (the old script put scripts/ there and needed a sys.path insert),
+    so with an empty PYTHONPATH `--help` must still import the module and its
+    `world` and `core` imports, and print the options (argparse exits before the DB).
+    From the repo root, so it stays RED if the module cannot be run that way."""
     env = {**os.environ, "PYTHONPATH": ""}
-    script = _REPO_ROOT / "scripts" / "soak_report.py"
-    probe = (
-        "import runpy; "
-        f"runpy.run_path({str(script)!r}, run_name='_probe'); "
-        "import core.contracts.world_events  # importable only if repo root was added"
-    )
     result = subprocess.run(
-        [sys.executable, "-c", probe],
-        cwd=tmp_path,
+        [sys.executable, "-m", "stream.soak_report", "--help"],
+        cwd=_REPO_ROOT,
         env=env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
+    assert "--hours" in result.stdout
 
 
 def _ev(minute, event_type, payload=None):

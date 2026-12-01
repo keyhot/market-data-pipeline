@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Turn the generated room plate into the shipped asset. Re-runnable, deterministic.
 
-    poetry run python scripts/prepare_plate.py            # the recorded source
-    poetry run python scripts/prepare_plate.py other.png  # a different candidate
+    poetry run python -m tools.prepare_plate            # the recorded source
+    poetry run python -m tools.prepare_plate other.png  # a different candidate
 
 Pillow is a **dev** dependency (`poetry install --only main` in the Dockerfile
 keeps it out of the runtime image), so this runs under poetry, not the system

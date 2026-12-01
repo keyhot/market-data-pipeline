@@ -12,6 +12,6 @@ def test_the_dedupe_uid_cap_is_pinned_at_400():
 def test_the_kraken_coverage_claim_is_capped_at_one_day():
     # Q21: bounds how much one call claims; minutes past a longer stall stay
     # honest gaps rather than coverage claimed for rows that were not fetched.
-    from ingestion.liquidations import KRAKEN_COVERAGE_MAX_MINUTES
+    from ingestion.liquidations.kraken import KRAKEN_COVERAGE_MAX_MINUTES
 
     assert KRAKEN_COVERAGE_MAX_MINUTES == 1440

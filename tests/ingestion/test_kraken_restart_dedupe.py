@@ -43,7 +43,7 @@ from psycopg.pq import TransactionStatus
 
 import core.db.pool as storage_db
 import ingestion.liquidations.store as store_mod
-from ingestion.liquidations import aggregate_kraken_minutes, parse_kraken_history
+from ingestion.liquidations.kraken import aggregate_kraken_minutes, parse_kraken_history
 from ingestion.liquidations.recorder import LiquidationRecorder
 from ingestion.liquidations.settings import KRAKEN_SEEN_UID_CAP
 from tests.ingestion.test_liquidations import BINANCE_FRAME

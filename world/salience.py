@@ -195,7 +195,7 @@ KNOWN_EVENT_TYPES = frozenset(
         "commentary_spoken",
         # YouTube broadcast lifecycle (Sprint 14) — severities in
         # stream/broadcast/events.py; these are what "the stream was actually public"
-        # is measured from (scripts/soak_report.compute_broadcast_uptime).
+        # is measured from (stream.soak_report.compute_broadcast_uptime).
         "broadcast_created",
         "broadcast_live",
         "broadcast_ended",

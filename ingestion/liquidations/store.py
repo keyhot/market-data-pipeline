@@ -20,8 +20,8 @@ from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
 from core.db.pool import get_pool
-from ingestion.liquidations import Liquidation
 from ingestion.liquidations.kraken import KrakenMinuteAgg
+from ingestion.liquidations.records import Liquidation
 
 logger = logging.getLogger(__name__)
 

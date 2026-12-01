@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import logging
 
-from ingestion.liquidations import Liquidation
 from ingestion.liquidations.kraken import KrakenMinuteAgg
+from ingestion.liquidations.records import Liquidation
 from ingestion.liquidations.settings import KRAKEN_SEEN_UID_CAP, MAX_BUFFERED_ROWS
 
 logger = logging.getLogger(__name__)

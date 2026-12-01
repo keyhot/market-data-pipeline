@@ -37,15 +37,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ingestion.liquidations import (
+from ingestion.liquidations import store as liquidation_store
+from ingestion.liquidations.kraken import (
     CoverageTracker,
     aggregate_kraken_minutes,
     kraken_coverage_minutes,
     kraken_liquidations,
-    parse_binance,
     parse_kraken_history,
 )
-from ingestion.liquidations import store as liquidation_store
+from ingestion.liquidations.parse import parse_binance
 from ingestion.liquidations.recorder import LiquidationRecorder
 from tests.ingestion.test_liquidations import BINANCE_FRAME, KRAKEN_PAYLOAD
 

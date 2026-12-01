@@ -11,53 +11,17 @@ clearing and launching OBS), `probes.py` (what it reads), `actions.py` (what it
 does) and `__main__.py` (the runner, `python -m stream.watchdog`).
 """
 
-from stream.watchdog.actions import execute_actions
-from stream.watchdog.config import WatchdogConfig, WatchdogState, seed_state
-from stream.watchdog.obs_process import (
-    DISPLAY_VARS,
-    _launch_obs,
-    clear_crash_sentinel,
-    clear_wedged_obs,
-    desktop_env,
-    live_obs_pids,
-    parse_manager_environment,
-    relaunch_obs,
-)
-from stream.watchdog.probes import (
-    probe_content,
-    probe_obs,
-    renderer_config_warnings,
-)
-from stream.watchdog.tick import note_relaunch_result, tick
-
-# Re-export until P10: the names tests and the P3 shim (scripts/stream_watchdog.py)
-# import from `stream.watchdog` today. Tests that patch a name patch the module that
-# looks it up (stream.watchdog.<submodule>), not this package. `main` is defined in
-# `__main__.py` and resolved lazily below: importing it here would run runpy's
-# "found in sys.modules" RuntimeWarning on every `python -m stream.watchdog`.
-__all__ = [
-    "DISPLAY_VARS",
-    "WatchdogConfig",
-    "WatchdogState",
-    "_launch_obs",
-    "clear_crash_sentinel",
-    "clear_wedged_obs",
-    "desktop_env",
-    "execute_actions",
-    "live_obs_pids",
-    "main",
-    "note_relaunch_result",
-    "parse_manager_environment",
-    "probe_content",
-    "probe_obs",
-    "relaunch_obs",
-    "renderer_config_warnings",
-    "seed_state",
-    "tick",
-]
+# P10 removed every re-export of the P4 split; import a name from the module that
+# defines it (`stream.watchdog.config`, `.tick`, `.obs_process`, `.probes`, `.actions`).
+# `main` is the one name kept, until P11: `__main__.py` is defined there and resolved
+# lazily below, because importing it here would run runpy's "found in sys.modules"
+# RuntimeWarning on every `python -m stream.watchdog`.
+__all__ = ["main"]
 
 
 def __getattr__(name):
+    # kept until P11: stream/watchdog/__main__.py tail and scripts/stream_watchdog.py
+    # resolve main through it; review finding 2
     if name == "main":
         from stream.watchdog.__main__ import main
 

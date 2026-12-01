@@ -20,7 +20,8 @@ What it does:
      (Rule C, no group-level cycle: ALLOWED_DIRECTIONS must be a DAG, so a clean tree
      cannot cycle; a test pins it.  Rule F, the liquidations `__init__` re-export
      limit, is pinned from P6 on by `rule_f_offenders`: `ingestion/liquidations/
-     __init__.py` imports only `records`, `parse` and `kraken`.)
+     __init__.py` imported only `records`, `parse` and `kraken`; since P10 it imports
+     nothing.)
   4. ALLOWLIST holds today's violations, one row per (importer file, imported module).
      The check is exact: a violation that is not a row fails, and a row that no longer
      occurs fails, so every phase must delete the rows it fixes.  `phase` is the phase
@@ -266,7 +267,13 @@ def frozen_paths(root: Path = REPO_ROOT) -> set[str]:
 
 # --- the allowlist ----------------------------------------------------------
 
-PHASES = {f"P{n}" for n in range(3, 12)} | {"permanent"}
+# P10 is the last branch phase: after it only the P11 shim rows (removed with the shims,
+# after the owner's unit, crontab and compose edits) and permanent rows may remain.
+PHASES = {"P11", "permanent"}
+BACKFILL_REASON = (
+    "hand-run backfill scripts; design gives them no phase; revisit after the merge "
+    "(orchestrator call 2026-12-01)"
+)
 # (importer file, imported module, V-id of the design table, phase that removes it, why)
 # why: "" for debt; "frozen" = importer is a pyproject per-file-ignores path
 # (byte-frozen); "shim" = the narrow `storage` shim that variant A keeps for model/
@@ -349,20 +356,32 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     # V26: not in the design table: wrappers and scripts that move, and the two
     # frozen ingestion paths (design item 7). Review finding 1 (P0-P6) is fixed in P9:
     # ops/check_parity.py has its own copy of the three snapshot helpers.
-    # The three backfills keep one row per import: the design gives their moves
-    # (to ingestion/ and world/) no phase, so they clear when the files move; P10.
-    ("scripts/backfill_history.py", "ingestion.binance_provider", "V26", "P10", ""),
-    ("scripts/backfill_history.py", "ingestion.repo", "V26", "P10", ""),
-    ("scripts/backfill_postgres.py", "ingestion.repo", "V26", "P10", ""),
+    # The three backfills keep one row per import. Permanent, class "backfill":
+    # BACKFILL_REASON below (orchestrator call 2026-12-01; P10 does not move them).
+    (
+        "scripts/backfill_history.py",
+        "ingestion.binance_provider",
+        "V26",
+        "permanent",
+        "backfill",
+    ),
+    ("scripts/backfill_history.py", "ingestion.repo", "V26", "permanent", "backfill"),
+    ("scripts/backfill_postgres.py", "ingestion.repo", "V26", "permanent", "backfill"),
     (
         "scripts/backfill_world_events.py",
         "ingestion.binance_provider",
         "V26",
-        "P10",
-        "",
+        "permanent",
+        "backfill",
     ),
-    ("scripts/backfill_world_events.py", "world.repo", "V26", "P10", ""),
-    ("scripts/backfill_world_events.py", "world.salience", "V26", "P10", ""),
+    ("scripts/backfill_world_events.py", "world.repo", "V26", "permanent", "backfill"),
+    (
+        "scripts/backfill_world_events.py",
+        "world.salience",
+        "V26",
+        "permanent",
+        "backfill",
+    ),
     (
         "scripts/e17_a0_report.py",
         "ingestion.deribit_dvol",
@@ -377,7 +396,6 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
         "P11",
         "",
     ),
-    ("scripts/measure_chair.py", "tools.measure_chair", "V26", "P10", ""),
     ("scripts/music_bed.py", "stream.music.bed", "V26", "P11", ""),
     ("scripts/ops_alert.py", "ops.ops_alert", "V26", "P11", ""),
     (
@@ -387,10 +405,7 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
         "permanent",
         "frozen",
     ),
-    ("scripts/prepare_plate.py", "tools.prepare_plate", "V26", "P10", ""),
-    ("scripts/soak_report.py", "stream.soak_report", "V26", "P10", ""),
     ("scripts/stream_ctl.py", "stream.obs.control", "V26", "P11", ""),
-    ("scripts/stream_scene.py", "stream.obs.scene", "V26", "P10", ""),
     ("scripts/stream_watchdog.py", "stream.watchdog", "V26", "P11", ""),
 ]
 
@@ -450,7 +465,7 @@ def test_allowlist_rows_are_well_formed():
             row
         )
         assert phase in PHASES, f"{row}: unknown phase {phase!r}"
-        assert why in {"", "frozen", "shim"}, row
+        assert why in {"", "frozen", "shim", "backfill"}, row
         assert (why == "frozen") == (importer in frozen), (
             f"{row}: rows of frozen files (pyproject per-file-ignores) are marked "
             "'frozen', "
@@ -461,6 +476,8 @@ def test_allowlist_rows_are_well_formed():
         )
         if why == "shim":
             assert imported.startswith("storage."), row
+        if why == "backfill":
+            assert importer.startswith("scripts/backfill_"), (row, BACKFILL_REASON)
 
 
 def test_allowed_directions_form_a_dag():
@@ -618,7 +635,11 @@ def test_the_liquidations_init_reexports_only_records_parse_and_kraken():
         "and kraken (store and recorder import records through the package, so a "
         "re-export of them would close a cycle)"
     )
-    assert "from ingestion.liquidations.kraken import" in text, "the check saw the file"
+    # P10: the package re-exports nothing at all (rule F with an empty allowed set)
+    nodes = ast.walk(ast.parse(text))
+    imports = [n for n in nodes if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert imports == [], "ingestion/liquidations/__init__.py imports nothing (P10)"
+    assert text.lstrip().startswith('"""'), "the check saw the file"
 
 
 def test_rule_f_flags_a_reexport_of_the_runner_side():

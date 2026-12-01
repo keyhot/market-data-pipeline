@@ -16,14 +16,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ingestion.liquidations import (
+from ingestion.liquidations.kraken import (
     KRAKEN_COVERAGE_MAX_MINUTES,
     CoverageTracker,
     kraken_coverage_minutes,
     parse_kraken_history,
-    parse_okx,
-    parse_okx_data,
 )
+from ingestion.liquidations.parse import parse_okx, parse_okx_data
 from ingestion.liquidations.recorder import LiquidationRecorder
 from ingestion.liquidations.settings import FLUSH_EVERY_S, KRAKEN_SEEN_UID_CAP
 from tests.ingestion.test_liquidation_recorder import (

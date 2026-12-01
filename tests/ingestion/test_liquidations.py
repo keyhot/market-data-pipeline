@@ -4,25 +4,26 @@ from pathlib import Path
 
 import pytest
 
-from ingestion.liquidations import (
-    LONG,
-    SHORT,
+from ingestion.liquidations.kraken import (
     CoverageTracker,
     KrakenContract,
-    OkxContract,
     aggregate_kraken_minutes,
     kraken_contracts,
     kraken_coverage_minutes,
     kraken_gap,
     kraken_liquidations,
     kraken_new_trades,
+    parse_kraken_history,
+)
+from ingestion.liquidations.parse import (
+    OkxContract,
     okx_contracts,
     parse_binance,
     parse_bybit,
-    parse_kraken_history,
     parse_okx,
     parse_okx_data,
 )
+from ingestion.liquidations.records import LONG, SHORT
 
 KRAKEN_FIXTURE = (
     Path(__file__).resolve().parent.parent

@@ -36,7 +36,7 @@ and the shipped skull is `litCircle(0, -4, 22)` in `character()` -- a head the
 user has already graded and approved at that size. Comparing those two
 compares the same anatomical thing in both images and needs no furniture.
 
-Run: poetry run python scripts/measure_chair.py
+Run: poetry run python -m tools.measure_chair
 """
 
 from __future__ import annotations

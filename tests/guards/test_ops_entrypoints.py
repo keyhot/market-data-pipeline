@@ -29,81 +29,178 @@ rebuilds the container and edits the command (MODULE_ENTRYPOINTS); until then
 `scripts/liquidation_recorder.py` (a Python shim, in SHIMS) runs the same `main()`. It
 goes in P11.
 
+Restructure P10: the four wrappers `scripts/{soak_report,stream_scene,measure_chair,
+prepare_plate}.py` are retired (RETIRED below: the module that replaces each). The table
+ENTRY_POINTS is final: every live entry point (the units, the cron line, the compose
+commands and the Dockerfile CMD, the hand-run ops scripts) with the form the owner's
+lines use after the merge sitting and the shim form used until P11, and how each form is
+run to a stubbed main. Tests derive from it, and one test fails if a form has no probe.
+
 Never `--help` the watchdog, director or broadcast service here: the watchdog has
 no argparse, so any argv would start its real OBS loop. They get the import probe.
 """
 
+import ast
+import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 
-# script path (the units' WorkingDirectory is the repo root) -> who runs it
-LIVE_PY_ENTRYPOINTS = {
-    "scripts/ops_alert.py": "ops-alert.service, fired by ops-alert.timer every 5 min",
-    "ops/ops_alert.py": "ops-alert.service after the owner's edit (P11)",
-    "scripts/music_bed.py": "stream-music.service",
-    "scripts/stream_watchdog.py": "stream-watchdog.service",
-    "director/service.py": "stream-director.service",
-    "broadcast/service.py": "stream-broadcast.service",
-    "scripts/liquidation_recorder.py": "docker-compose.yml (recorder)",
+class Form(NamedTuple):
+    """One way to start an entry point, and how the tests run it to a stubbed main."""
+
+    form: str  # a repo path ("ops/ops_alert.py"), "-m <module>" or "uvicorn <app>"
+    probe: str  # script-main | module-main | disabled | help | shell | asgi
+    module: str = ""  # script-main, module-main: the module whose main() is stubbed
+    code: int = 0  # script-main, module-main: the exit status the stub must give
+    flag: str = ""  # disabled: the env flag that switches the service off
+
+
+# name -> (who runs it, the form after the owner's edit or merge, the shim form used
+# until P11 or None). Probes: script-main runs the file as `__main__` with the module's
+# main() stubbed; module-main does the same for `python -m`; disabled runs the real
+# main with its enable flag off (it logs and returns 0 before any I/O); help is an
+# argparse `--help` (parsed before any I/O); shell runs the script against a fake
+# docker; asgi imports the app the way uvicorn does, without starting it. The
+# script-main, module-main, disabled and asgi probes refuse sockets, DNS and Popen
+# (script-main, module-main and disabled also exec; asgi also every psycopg connect, see
+# _BLOCK_IO); a help probe only runs argparse, which exits before any I/O.
+ENTRY_POINTS = {
+    "ops-alert.service": (
+        "fired by ops-alert.timer every 5 min",
+        Form("ops/ops_alert.py", "help"),
+        Form("scripts/ops_alert.py", "script-main", "ops.ops_alert", 3),
+    ),
+    "stream-director.service": (
+        "Restart=always, started on 11-30 per the runbook",
+        Form("-m stream.director", "module-main", "stream.director.service", 3),
+        Form("director/service.py", "script-main", "stream.director.service", 3),
+    ),
+    "stream-broadcast.service": (
+        "disabled",
+        Form("-m stream.broadcast", "module-main", "stream.broadcast.service", 3),
+        Form("broadcast/service.py", "script-main", "stream.broadcast.service", 3),
+    ),
+    "stream-music.service": (
+        "disabled",
+        Form("-m stream.music", "module-main", "stream.music.bed", 0),
+        Form("scripts/music_bed.py", "script-main", "stream.music.bed", 0),
+    ),
+    "stream-watchdog.service": (
+        "disabled; the main is reached through the package __getattr__ until P11",
+        Form("-m stream.watchdog", "module-main", "stream.watchdog.__main__", 0),
+        Form("scripts/stream_watchdog.py", "script-main", "stream.watchdog", 0),
+    ),
+    "cron 03:10 backup": (
+        "host cron, BACKUP_TRIGGER=cron",
+        Form("ops/backup_postgres.sh", "shell"),
+        Form("scripts/backup_postgres.sh", "shell"),
+    ),
+    "compose liquidations": (
+        "profile recorder; the new command only after the owner's rebuild",
+        Form(
+            "-m ingestion.liquidations", "disabled", flag="LIQUIDATION_RECORDER_ENABLED"
+        ),
+        Form(
+            "scripts/liquidation_recorder.py",
+            "script-main",
+            "ingestion.liquidations.__main__",
+            3,
+        ),
+    ),
+    "compose director": (
+        "profile director; the command is already `python -m stream.director`",
+        Form("-m stream.director", "disabled", flag="DIRECTOR_ENABLED"),
+        None,
+    ),
+    "compose broadcast": (
+        "profile broadcast; the command is already `python -m stream.broadcast`",
+        Form("-m stream.broadcast", "disabled", flag="BROADCAST_ENABLED"),
+        None,
+    ),
+    "api and scheduler containers": (
+        "Dockerfile CMD, unchanged by the restructure",
+        Form("uvicorn api.main:app", "asgi"),
+        None,
+    ),
+    "hand-run stream_ctl": (
+        "documented in CLAUDE.md and the streaming-ops skill",
+        Form("-m stream.obs.control", "help"),
+        Form("scripts/stream_ctl.py", "script-main", "stream.obs.control", 3),
+    ),
+    "hand-run soak report": (
+        "documented in the streaming runbook; no shim (P10 retired the wrapper)",
+        Form("-m stream.soak_report", "help"),
+        None,
+    ),
 }
-LIVE_SHELL_ENTRYPOINTS = {
-    "scripts/backup_postgres.sh": "host cron 03:10 (BACKUP_TRIGGER=cron)",
-    "ops/backup_postgres.sh": "host cron 03:10 after the owner's edit (P11)",
+# P10: the retired scripts/ wrappers and the module that replaces each
+# (`python -m <module>`).
+RETIRED = {
+    "scripts/soak_report.py": "stream.soak_report",
+    "scripts/stream_scene.py": "stream.obs.scene",
+    "scripts/measure_chair.py": "tools.measure_chair",
+    "scripts/prepare_plate.py": "tools.prepare_plate",
 }
-# Documented in CLAUDE.md / the streaming-ops skill; run by hand, not by a unit.
-HAND_RUN_PY_ENTRYPOINTS = (
-    "scripts/stream_ctl.py",
-    "scripts/soak_report.py",
-    "scripts/measure_chair.py",
-    "scripts/prepare_plate.py",
+
+
+def _forms(probe=None):
+    out = {}
+    for _runner, new, shim in ENTRY_POINTS.values():
+        for f in (new, shim):
+            if f is not None and (probe is None or f.probe == probe):
+                out.setdefault(f.form, f)
+    return out
+
+
+_SCRIPT_FORMS = [f for f in _forms() if f.endswith(".py")]
+_SHELL_FORMS = [f for f in _forms("shell")]
+# Old live paths that became one-file shims (P3, P5, P6; removed in P11, after the
+# owner edits the units, the crontab and the compose command): old path -> its module.
+SHIMS = {
+    shim.form: shim.module
+    for _r, _n, shim in ENTRY_POINTS.values()
+    if shim is not None and shim.form.endswith(".py")
+}
+SHELL_SHIMS = {
+    shim.form: new.form
+    for _r, new, shim in ENTRY_POINTS.values()
+    if shim is not None and shim.probe == "shell"
+}
+# the stream units and the compose recorder after the edit: `python -m <package>`
+MODULE_ENTRYPOINTS = sorted(
+    f[3:]
+    for f, v in _forms().items()
+    if f.startswith("-m ") and v.probe in ("module-main", "disabled")
 )
-# Safe to run with --help: argparse is built and parsed before any I/O.
+SCRIPT_MAIN_ROWS = [(v.form, v.module, v.code) for v in _forms("script-main").values()]
+MODULE_MAIN_ROWS = [
+    (v.form[3:], v.module, v.code) for v in _forms("module-main").values()
+]
+DISABLED_ROWS = [(v.form[3:], v.flag) for v in _forms("disabled").values()]
 HELP_SAFE = (
     "scripts/ops_alert.py",
     "ops/ops_alert.py",
     "scripts/music_bed.py",
     "scripts/stream_ctl.py",
-    "scripts/soak_report.py",
-    "scripts/prepare_plate.py",
 )
-# Old live paths that became one-file shims over the stream group (P3; removed in
-# P11, after the owner edits the units): old path -> the module that now holds it.
-SHIMS = {
-    "scripts/ops_alert.py": "ops.ops_alert",
-    "scripts/stream_watchdog.py": "stream.watchdog",
-    "scripts/liquidation_recorder.py": "ingestion.liquidations.__main__",
-    "scripts/stream_ctl.py": "stream.obs.control",
-    "scripts/music_bed.py": "stream.music.bed",
-    "director/service.py": "stream.director.service",
-    "broadcast/service.py": "stream.broadcast.service",
-}
-# The one shell shim (P5): old path -> the script it execs. Removed in P11, after the
-# owner edits the crontab.
-SHELL_SHIMS = {"scripts/backup_postgres.sh": "ops/backup_postgres.sh"}
-# What the stream units run after the owner's edit (`python -m <package>`, run from
-# the repo root, which is the units' WorkingDirectory).
-MODULE_ENTRYPOINTS = {
-    "stream.director": "stream-director.service",
-    "stream.broadcast": "stream-broadcast.service",
-    "stream.music": "stream-music.service",
-    "stream.watchdog": "stream-watchdog.service",
-    "ingestion.liquidations": "compose liquidations, after the owner's rebuild (P11)",
-}
-# scripts/ files that became thin wrappers over stream/ and tools/.
-WRAPPERS = {
-    "scripts/soak_report.py": "stream.soak_report",
-    "scripts/measure_chair.py": "tools.measure_chair",
-    "scripts/prepare_plate.py": "tools.prepare_plate",
-    "scripts/stream_scene.py": "stream.obs.scene",
-    **SHIMS,
-}
+MODULE_HELP_ROWS = [
+    ("stream.music", "--poll-seconds"),
+    ("stream.obs.control", "--help"),
+    ("stream.soak_report", "--hours"),
+]
+# scripts/ files that stay thin wrappers over stream/ (the shims) and their module
+WRAPPERS = dict(SHIMS)
+
 
 _PROBE = """
 import runpy, socket
@@ -127,10 +224,7 @@ def _neutral_env():
     return {**os.environ, "PYTHONPATH": ""}
 
 
-@pytest.mark.parametrize(
-    "script",
-    [*LIVE_PY_ENTRYPOINTS, *HAND_RUN_PY_ENTRYPOINTS],
-)
+@pytest.mark.parametrize("script", _SCRIPT_FORMS)
 def test_entrypoint_exists_and_imports_without_side_effects(script, tmp_path):
     path = REPO / script
     assert path.is_file(), f"{script} is run by the host and no longer exists"
@@ -146,7 +240,7 @@ def test_entrypoint_exists_and_imports_without_side_effects(script, tmp_path):
     assert result.stdout == "", "an entry point must print nothing on import"
 
 
-@pytest.mark.parametrize("script", list(LIVE_SHELL_ENTRYPOINTS))
+@pytest.mark.parametrize("script", _SHELL_FORMS)
 def test_shell_entrypoint_exists_and_is_executable(script):
     path = REPO / script
     assert path.is_file(), f"{script} is run by cron and no longer exists"
@@ -169,7 +263,7 @@ def test_help_runs_from_any_cwd_with_the_script_name_as_prog(script, tmp_path):
 
 def test_module_form_still_works():
     result = subprocess.run(
-        [sys.executable, "-m", "scripts.soak_report", "--help"],
+        [sys.executable, "-m", "stream.soak_report", "--help"],
         cwd=REPO,
         env=_neutral_env(),
         capture_output=True,
@@ -208,9 +302,11 @@ def test_every_python_file_a_host_unit_runs_is_in_the_table():
         text = unit.read_text()
         if "market-data-pipeline" not in text:
             continue
-        for match in re.finditer(r"^ExecStart=\S*python\S*\s+(\S+\.py)", text, re.M):
-            seen.add(match.group(1))
-    missing = seen - set(LIVE_PY_ENTRYPOINTS)
+        for match in re.finditer(
+            r"^ExecStart=\S*python\S*\s+(-m\s+\S+|\S+\.py)", text, re.M
+        ):
+            seen.add(" ".join(match.group(1).split()))
+    missing = seen - set(_forms())
     assert not missing, f"a host unit runs {sorted(missing)}: add it to the table"
 
 
@@ -246,24 +342,10 @@ runpy.run_path({script!r}, run_name="__main__")
 """
 
 
-@pytest.mark.parametrize(
-    "script, module, exit_code",
-    [
-        # main() returns None in these; the wrappers call it bare, as before.
-        ("scripts/stream_watchdog.py", "stream.watchdog", 0),
-        ("scripts/soak_report.py", "stream.soak_report", 0),
-        ("scripts/music_bed.py", "stream.music.bed", 0),
-        # `raise SystemExit(main())`: main's return value is the exit status.
-        ("scripts/measure_chair.py", "tools.measure_chair", 3),
-        # Shims (P3, P5): `sys.exit(main())`, so the unit sees the real exit code (the
-        # director and the broadcast manager exit 2 to make systemd restart them).
-        ("scripts/ops_alert.py", "ops.ops_alert", 3),
-        ("scripts/liquidation_recorder.py", "ingestion.liquidations.__main__", 3),
-        ("scripts/stream_ctl.py", "stream.obs.control", 3),
-        ("director/service.py", "stream.director.service", 3),
-        ("broadcast/service.py", "stream.broadcast.service", 3),
-    ],
-)
+# The shims (P3, P5, P6): the watchdog and the music bed call main() bare (exit 0, as
+# before the split); the others `sys.exit(main())`, so the unit sees the real exit code
+# (the director and the broadcast manager exit 2 to make systemd restart them).
+@pytest.mark.parametrize("script, module, exit_code", SCRIPT_MAIN_ROWS)
 def test_running_the_wrapper_as_a_script_calls_main_with_its_exit_status(
     script, module, exit_code, tmp_path
 ):
@@ -350,21 +432,13 @@ def test_module_entrypoint_imports_and_exposes_main_without_side_effects(package
     assert result.stdout == "", "an entry point must print nothing on import"
 
 
-@pytest.mark.parametrize(
-    "package, module, exit_code",
-    [
-        # `sys.exit(main())`: main's return value is the exit status (2 = restart me)
-        ("stream.director", "stream.director.service", 3),
-        ("stream.broadcast", "stream.broadcast.service", 3),
-        # the music bed's main() returns None and raises SystemExit itself
-        ("stream.music", "stream.music.bed", 0),
-        # the watchdog tail is a bare `_package.main()` (exit 0, as before the
-        # split), and `main` is reached through the package `__getattr__`: the stub
-        # sits on `stream.watchdog.__main__`, so this row goes red if that lazy
-        # attribute is removed (the shim `scripts/stream_watchdog.py` needs it too)
-        ("stream.watchdog", "stream.watchdog.__main__", 0),
-    ],
-)
+# `sys.exit(main())` for the director and the broadcast manager (2 = restart me); the
+# music bed's main() returns None and raises SystemExit itself. The watchdog tail is a
+# bare `_package.main()` (exit 0, as before the split), and `main` is reached through
+# the package `__getattr__` (kept until P11, review finding 2): the stub sits on
+# `stream.watchdog.__main__`, so the stream.watchdog row goes red if that lazy
+# attribute is removed (the shim `scripts/stream_watchdog.py` needs it too).
+@pytest.mark.parametrize("package, module, exit_code", MODULE_MAIN_ROWS)
 def test_running_the_package_as_a_module_calls_main_with_its_exit_status(
     package, module, exit_code
 ):
@@ -384,10 +458,7 @@ def test_running_the_package_as_a_module_calls_main_with_its_exit_status(
     assert result.returncode == exit_code, result.stderr
 
 
-@pytest.mark.parametrize(
-    "module, option",
-    [("stream.music", "--poll-seconds"), ("stream.obs.control", "--help")],
-)
+@pytest.mark.parametrize("module, option", MODULE_HELP_ROWS)
 def test_the_new_cli_entry_points_print_their_help_from_the_repo_root(module, option):
     result = subprocess.run(
         [sys.executable, "-m", module, "--help"],
@@ -416,15 +487,8 @@ runpy.run_module({package!r}, run_name="__main__", alter_sys=True)
 """
 
 
-@pytest.mark.parametrize(
-    "package, flag",
-    [
-        ("stream.director", "DIRECTOR_ENABLED"),
-        ("stream.broadcast", "BROADCAST_ENABLED"),
-        # the real main() runs end to end: the recorder is off by default and says so
-        ("ingestion.liquidations", "LIQUIDATION_RECORDER_ENABLED"),
-    ],
-)
+# the real main() runs end to end: the service is off by its flag and says so
+@pytest.mark.parametrize("package, flag", DISABLED_ROWS)
 def test_a_disabled_service_started_through_its_package_exits_clean_without_io(
     package, flag
 ):
@@ -460,12 +524,9 @@ exit 99
 """
 
 
-@pytest.mark.parametrize(
-    "entry", ["scripts/backup_postgres.sh", "ops/backup_postgres.sh"]
-)
+@pytest.mark.parametrize("entry", _SHELL_FORMS)
 def test_the_cron_path_runs_the_backup_from_any_cwd(entry, tmp_path):
     import json
-    import shutil
 
     repo = tmp_path / "repo"
     layout = (
@@ -510,3 +571,169 @@ def test_the_cron_path_runs_the_backup_from_any_cwd(entry, tmp_path):
     assert status["ok"] is True and status["trigger"] == "cron", status
     assert len(list((repo / "backups").glob("market_data_*.dump"))) == 1
     assert not (elsewhere / "backups").exists()
+
+
+# --- the table is final and complete (P10) ------------------------------------------
+
+_BLOCK_IO = """
+import socket, subprocess
+
+def _blocked(*args, **kwargs):
+    raise AssertionError("a real side effect while probing an entry point")
+
+socket.socket.connect = _blocked
+socket.create_connection = _blocked
+socket.getaddrinfo = _blocked
+subprocess.Popen = _blocked
+import psycopg, psycopg_pool
+
+psycopg.connect = _blocked
+psycopg.Connection.connect = classmethod(lambda cls, *a, **k: _blocked())
+psycopg_pool.ConnectionPool.__init__ = _blocked
+"""
+
+_ASGI_PROBE = _BLOCK_IO + """
+import uvicorn.importer
+
+app = uvicorn.importer.import_from_string({target!r})
+assert callable(app) and hasattr(app, "router"), "not an ASGI app"
+"""
+
+_ASGI_FORMS = list(_forms("asgi"))
+
+
+@pytest.mark.parametrize("form", _ASGI_FORMS)
+def test_the_api_container_cmd_imports_its_app_without_io(form):
+    """The Dockerfile CMD (`uvicorn api.main:app`, the api and scheduler containers):
+    the app imports the way uvicorn does it, with sockets, Popen and every psycopg
+    connect refused and the database URL on a closed port. The server never starts."""
+    env = {**_neutral_env(), "DATABASE_URL": "postgresql://nobody:x@127.0.0.1:1/none"}
+    env.pop("MDP_TEST_DATABASE_URL", None)
+    result = subprocess.run(
+        [sys.executable, "-c", _ASGI_PROBE.format(target=form.split()[1])],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+_PROBED = {
+    "script-main": {row[0] for row in SCRIPT_MAIN_ROWS},
+    "module-main": {f"-m {row[0]}" for row in MODULE_MAIN_ROWS},
+    "disabled": {f"-m {row[0]}" for row in DISABLED_ROWS},
+    "help": {*HELP_SAFE, *(f"-m {module}" for module, _ in MODULE_HELP_ROWS)},
+    "shell": set(_SHELL_FORMS),
+    "asgi": set(_ASGI_FORMS),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
+def test_every_form_of_a_table_row_has_its_probe(name):
+    _runner, new, shim = ENTRY_POINTS[name]
+    for form in (new, shim):
+        if form is None:
+            continue
+        assert form.probe in _PROBED, f"{name}: unknown probe {form.probe!r}"
+        assert form.form in _PROBED[form.probe], (
+            f"{name}: {form.form} has no {form.probe} probe in this file"
+        )
+        if form.probe in ("script-main", "module-main"):
+            assert form.module, f"{name}: say which module's main() the probe stubs"
+        if form.probe == "disabled":
+            assert form.flag, f"{name}: say which env flag switches the service off"
+    if shim is not None:
+        assert new.form != shim.form, f"{name}: the shim path is the old path"
+
+
+def _command_form(words):
+    """`python -m x` -> `-m x`, `python a/b.py` -> `a/b.py`, `uvicorn m:app ...`."""
+    if words[:2] == ["python", "-m"]:
+        return f"-m {words[2]}"
+    if words[0] == "python":
+        return words[1]
+    return f"{words[0]} {words[1]}"
+
+
+def test_the_table_covers_every_compose_command_and_the_dockerfile_cmd():
+    import yaml
+
+    forms = set(_forms())
+    compose = yaml.safe_load((REPO / "docker-compose.yml").read_text())
+    dockerfile = (REPO / "Dockerfile").read_text()
+    cmd = json.loads(re.search(r"^CMD (\[.*\])$", dockerfile, re.M).group(1))
+    assert _command_form(cmd) in forms, f"Dockerfile CMD {cmd} is not in the table"
+    built = 0
+    for name, service in compose["services"].items():
+        if "build" not in service:  # an upstream image (postgres, freqtrade)
+            continue
+        built += 1
+        command = service.get("command")
+        words = shlex.split(command) if isinstance(command, str) else command
+        form = _command_form(words) if words else _command_form(cmd)
+        assert form in forms, f"compose service {name} runs {form!r}: not in the table"
+    assert built >= 5, "the compose file lost services built from this repo"
+
+
+@pytest.mark.skipif(shutil.which("crontab") is None, reason="no crontab binary")
+def test_every_script_the_host_crontab_runs_is_in_the_table():
+    result = subprocess.run(
+        ["crontab", "-l"], capture_output=True, text=True, timeout=10
+    )
+    if result.returncode != 0:
+        pytest.skip("no crontab for this user")
+    active = "\n".join(
+        line for line in result.stdout.splitlines() if not line.lstrip().startswith("#")
+    )
+    seen = set(
+        re.findall(r"market-data-pipeline/((?:scripts|ops)/[\w./-]+\.sh)", active)
+    )
+    missing = seen - set(_forms())
+    assert not missing, f"the crontab runs {sorted(missing)}: add it to the table"
+
+
+@pytest.mark.parametrize("script, module", sorted(RETIRED.items()))
+def test_a_retired_script_is_gone_and_its_module_replaces_it(script, module):
+    import importlib.util
+
+    assert not (REPO / script).exists(), f"{script} was retired in P10"
+    assert importlib.util.find_spec(module) is not None, f"{module} must exist"
+    imported = importlib.import_module(module)  # a leaf that cannot import fails here
+    if module != "stream.obs.scene":  # the scene spec never had a CLI
+        assert callable(imported.main), f"{module}: no main() behind `python -m`"
+
+
+def test_the_watchdog_package_exports_only_the_lazy_main_until_p11():
+    """P10 removed the P4 re-exports; `main` stays, resolved through `__getattr__`,
+    because `__main__.py`'s tail and `scripts/stream_watchdog.py` call it (P11)."""
+    tree = ast.parse((REPO / "stream/watchdog/__init__.py").read_text())
+    module_level = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert module_level == [], "the package re-exports again: import from the submodule"
+    exported = next(
+        ast.literal_eval(n.value)
+        for n in tree.body
+        if isinstance(n, ast.Assign) and n.targets[0].id == "__all__"
+    )
+    assert exported == ["main"]
+    assert any(
+        isinstance(n, ast.FunctionDef) and n.name == "__getattr__" for n in tree.body
+    )
+    # in a fresh interpreter (no test has imported a submodule yet) the package has no
+    # attribute at all: every removed name fails, and `main` only appears on lookup
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import stream.watchdog as m; "
+            "print([n for n in dir(m) if not n.startswith('__')])",
+        ],
+        cwd=REPO,
+        env=_neutral_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]", result.stdout

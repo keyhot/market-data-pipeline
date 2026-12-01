@@ -6,9 +6,9 @@ test — same truth-over-vanity rule as the backtest.
 import argparse
 from datetime import datetime, timedelta, timezone
 
-# KI-007: `python scripts/soak_report.py` puts scripts/ — not the repo root — on
-# sys.path, so the wrapper in scripts/soak_report.py inserts the root before it
-# imports this module (tests/unit/test_soak_report.py pins that).
+# Run it as `python -m stream.soak_report` from the repo root (KI-007: the old wrapper
+# `scripts/soak_report.py` put scripts/, not the root, on sys.path; P10 retired it;
+# tests/stream/test_soak_report.py pins the `-m` form).
 from world.public import is_degraded_stream_event
 
 
