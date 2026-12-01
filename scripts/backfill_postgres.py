@@ -15,8 +15,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from core.db.pool import ping  # noqa: E402
 from storage import postgres_store  # noqa: E402
-from storage.db import ping  # noqa: E402
 
 # Filename format (storage/naming.py): {SYMBOL}_{kind}_{timestamp}.csv where
 # SYMBOL may itself contain underscores (sanitized BRK.B -> BRK_B).

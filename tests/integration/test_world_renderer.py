@@ -95,7 +95,7 @@ def test_the_page_embeds_every_crypto_watchlist_symbol():
     """The page filters its pillars against an embedded symbol list, so a
     watchlist symbol missing from the page renders no pillar however much
     state the projection produces for it."""
-    from scheduler.watchlist import load_watchlist
+    from core.watchlist import load_watchlist
 
     page = client.get("/world").text
     expected = {

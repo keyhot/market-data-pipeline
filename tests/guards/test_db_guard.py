@@ -285,7 +285,7 @@ def test_the_gate_reads_host_and_port_keywords_too():
 def test_the_gate_stops_every_psycopg_entry_point_before_the_real_connect(
     monkeypatch,
 ):
-    from storage import db
+    from core.db import pool as db
 
     reached = []
 
@@ -327,7 +327,7 @@ def test_ambient_libpq_routing_variables_are_scrubbed(monkeypatch):
 
 
 def test_the_default_url_is_pinned_away_from_5432(monkeypatch):
-    from storage import db
+    from core.db import pool as db
 
     assert "5432" in db._DEFAULT_DATABASE_URL  # what the pin has to replace
     db_guard.pin_default_url(monkeypatch, TEST_URL)
@@ -336,7 +336,7 @@ def test_the_default_url_is_pinned_away_from_5432(monkeypatch):
 
 
 def test_refuse_all_connections_blocks_and_counts_each_attempt(monkeypatch):
-    from storage import db
+    from core.db import pool as db
 
     attempts = db_guard.refuse_all_connections(monkeypatch)
 
@@ -504,7 +504,7 @@ def _blocked(*args, **kwargs):
 psycopg.connect = _blocked
 psycopg.Connection.connect = staticmethod(_blocked)
 
-import storage.db as _db  # noqa: E402
+import core.db.pool as _db  # noqa: E402
 
 # Second belt: a pool that falls back to its default lands on a closed port.
 _db._DEFAULT_DATABASE_URL = "postgresql://nobody@127.0.0.1:1/nobody"
@@ -514,7 +514,7 @@ _SAMPLE = '''
 import psycopg
 import pytest
 
-from storage.db import get_pool
+from core.db.pool import get_pool
 
 
 def test_needs_the_database():
@@ -542,7 +542,7 @@ import psycopg
 import pytest
 
 import db_guard
-from storage import db
+from core.db import pool as db
 
 
 def test_the_guard_pinned_everything():
@@ -557,7 +557,7 @@ def test_the_guard_pinned_everything():
 '''
 
 _SAMPLE_COLLECTION = '''
-from storage.db import ping
+from core.db.pool import ping
 
 UP = ping()  # a module-level probe, the shape the audit found three times
 

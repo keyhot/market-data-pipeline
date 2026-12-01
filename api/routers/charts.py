@@ -7,8 +7,8 @@ from fastapi.responses import HTMLResponse
 
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
 from api.templating import _render_template
-from config.exceptions import BaseAppException
-from scheduler.watchlist import load_watchlist
+from core.errors import BaseAppException
+from core.watchlist import load_watchlist
 from storage.postgres_store import BAR_INTERVAL, get_latest_closes
 
 router = APIRouter()

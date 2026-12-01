@@ -156,7 +156,7 @@ def run_once(
 
 
 def main(argv=None) -> int:
-    from config.logging import init_logging
+    from core.logging import init_logging
 
     init_logging()
     parser = argparse.ArgumentParser(

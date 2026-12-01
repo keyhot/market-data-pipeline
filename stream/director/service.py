@@ -11,7 +11,7 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from config.logging import init_logging
+from core.logging import init_logging
 from stream.director.policy import (
     DirectorConfig,
     DirectorMetrics,

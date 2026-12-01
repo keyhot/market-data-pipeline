@@ -9,8 +9,8 @@ skips everything otherwise); nothing here connects at import.
 import pandas as pd
 import pytest
 
+from core.db.pool import get_pool
 from storage import postgres_store
-from storage.db import get_pool
 
 BARS_SYMBOL = "ZZTEST"
 BACKFILL_SYMBOL = "ZZBF"

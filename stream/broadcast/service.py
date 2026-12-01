@@ -325,7 +325,7 @@ def run(
 
 
 def main() -> int:
-    from config.logging import init_logging
+    from core.logging import init_logging
 
     init_logging()
     if not broadcast_enabled():

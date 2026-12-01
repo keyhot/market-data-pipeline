@@ -19,11 +19,9 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
-# stream/music/library.py -> repo root is three levels up (core.paths replaces
-# this anchor in P7).
-DEFAULT_MANIFEST = (
-    Path(__file__).resolve().parent.parent.parent / "config" / "music_tracks.json"
-)
+from core.paths import CONFIG_DIR
+
+DEFAULT_MANIFEST = CONFIG_DIR / "music_tracks.json"
 
 
 class MusicLibraryError(RuntimeError):

@@ -18,7 +18,7 @@ import asyncio
 import logging
 import sys
 
-from config.logging import init_logging
+from core.logging import init_logging
 from ingestion.liquidations.recorder import LiquidationRecorder
 from ingestion.liquidations.settings import recorder_enabled
 from ingestion.liquidations.store import load_kraken_seen_uids, write_liquidation_batch

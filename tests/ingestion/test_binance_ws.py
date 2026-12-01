@@ -2,13 +2,13 @@ import json
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+from core.watchlist import TickerJobSpec, Watchlist
 from ingestion.binance_provider import BinanceProvider
 from ingestion.binance_ws import (
     BinanceKlineIngester,
     crypto_watchlist_symbols,
     ws_ingest_enabled,
 )
-from scheduler.watchlist import TickerJobSpec, Watchlist
 
 KLINE_TS_MS = 1752787200000
 

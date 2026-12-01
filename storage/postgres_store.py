@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from storage.db import get_pool
+from core.db.pool import get_pool
 
 EVENT_TYPES = ("dividends", "splits")
 

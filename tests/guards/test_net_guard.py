@@ -471,7 +471,7 @@ def _run(coroutine_function, *args):
 @pytest.mark.parametrize(
     "what, recorded, call",
     [
-        # psycopg.connect is the seam storage.db calls and whose callers degrade
+        # psycopg.connect is the seam core.db.pool calls and whose callers degrade
         # on a refusal (ping() is False): named, not recorded.
         ("psycopg.connect", False, lambda t: psycopg.connect(t)),
         ("psycopg.connect", False, lambda t: psycopg.connect(conninfo=t)),
@@ -601,7 +601,7 @@ def test_opening_a_pool_is_refused_even_when_it_was_built_before_the_guard(
 def test_a_refusal_swallowed_by_the_code_under_test_is_still_recorded(
     no_network_outside_integration, dns_target
 ):
-    def degrade():  # shaped like storage.db.ping() and record_trader_events
+    def degrade():  # shaped like core.db.pool.ping() and record_trader_events
         try:
             psycopg.Connection.connect(dns_target)
         except Exception:

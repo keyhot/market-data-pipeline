@@ -370,7 +370,7 @@ EXPECTED_STAMPS = {
 @pytest.fixture
 def pool(monkeypatch):
     fake = FakePool()
-    # The name `ingestion.liquidations.store` bound at import, not `storage.db`.
+    # The name `ingestion.liquidations.store` bound at import, not `core.db.pool`.
     monkeypatch.setattr(liquidation_store, "get_pool", lambda: fake)
     return fake
 

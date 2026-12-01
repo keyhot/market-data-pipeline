@@ -10,7 +10,7 @@ import logging
 import os
 import time
 
-from config.logging import init_logging
+from core.logging import init_logging
 from stream.watchdog.actions import _program_scene, execute_actions
 from stream.watchdog.config import WatchdogConfig, seed_state
 from stream.watchdog.probes import (

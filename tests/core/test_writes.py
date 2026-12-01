@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from config.exceptions import StorageWriteError
+from core.errors import StorageWriteError
 from storage import writes
 from storage.writes import (
     POSTGRES_WRITE_ENABLED_ENV,

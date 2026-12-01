@@ -50,7 +50,7 @@ def test_the_offline_fixture_forces_writes_off():
 
 # --- KI-083: the offline suite wrote real on-air events -----------------------
 #
-# Unsetting DATABASE_URL did not make the suite offline: storage.db falls back
+# Unsetting DATABASE_URL did not make the suite offline: core.db.pool falls back
 # to localhost:5432, which on the streaming box IS the production database.
 # Two watchdog tests run `execute_actions` over a real `tick`, so every full run
 # appended a `stream_dropped renderer_blank` (detail "frozen", one failure) to
@@ -60,7 +60,7 @@ def test_the_offline_fixture_forces_writes_off():
 
 
 def test_the_offline_suite_cannot_reach_a_database():
-    import storage.db as db
+    import core.db.pool as db
 
     with pytest.raises(RuntimeError, match="KI-083"):
         db.get_pool()
@@ -72,7 +72,7 @@ def test_event_spools_are_isolated_from_the_checkout():
     broadcast manager flush their spools from `data/` in the checkout they run
     from — so a refused write spooled there would still reach production, one
     restart later."""
-    import storage.db as db
+    import core.db.pool as db
 
     with pytest.raises(RuntimeError):  # the guard first: never write if it is off
         db.get_pool()
@@ -83,7 +83,7 @@ def test_event_spools_are_isolated_from_the_checkout():
 
 
 def test_a_stream_event_recorded_offline_lands_in_the_isolated_spool():
-    import storage.db as db
+    import core.db.pool as db
     from stream.obs import events as stream_events
 
     with pytest.raises(RuntimeError):

@@ -30,8 +30,8 @@ import pytest
 from apscheduler.executors.debug import DebugExecutor
 from apscheduler.schedulers.base import BaseScheduler
 
+from core.watchlist import TickerJobSpec, Watchlist, load_watchlist
 from scheduler.service import SchedulerService
-from scheduler.watchlist import TickerJobSpec, Watchlist, load_watchlist
 
 T0 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 INTERVAL = 300

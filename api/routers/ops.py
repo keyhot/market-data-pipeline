@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from api.responses import ApiResponse
 from api.shared import logger, metrics_registry, scheduler_service
-from schemas.responses import ApiResponse
 from storage.postgres_store import get_now_playing, world_liveness_times
 from storage.writes import (
     postgres_readable,
@@ -43,7 +43,7 @@ _PROCESS_STARTED_AT = time.monotonic()
 # readability gate. The stream watchdog gives the whole request 5s
 # (`WatchdogConfig.content_timeout_seconds`, KI-024) and compose's
 # healthchecks 6s; 4s leaves a second under the tightest of them. It cannot go
-# lower than the cold path's role probe plus ping (2s + 2s, `storage/db.py`),
+# lower than the cold path's role probe plus ping (2s + 2s, `core/db/pool.py`),
 # or an unreachable database would spend it before the gate has answered.
 # Both bounds are asserted in tests/api/test_health_endpoint.py against the
 # real constants and the real compose file.

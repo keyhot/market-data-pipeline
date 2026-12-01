@@ -2,9 +2,8 @@ import logging
 import logging.config
 import re
 import time
-from pathlib import Path
 
-_LOGS_DIR = Path(__file__).parent.parent / "logs"
+from core.paths import LOGS_DIR
 
 sensitive_keys = (
     "headers",
@@ -154,7 +153,7 @@ def init_logging(log_level: str = "DEBUG") -> logging.Logger:
                 "formatter": "default",
                 "class": "logging.handlers.RotatingFileHandler",
                 "level": log_level,
-                "filename": str(_LOGS_DIR / "logs.log"),
+                "filename": str(LOGS_DIR / "logs.log"),
                 "mode": "a",
                 "maxBytes": 10485760,  # 10MB
                 "backupCount": 5,
@@ -194,7 +193,7 @@ def init_logging(log_level: str = "DEBUG") -> logging.Logger:
         },
     }
 
-    _LOGS_DIR.mkdir(exist_ok=True)
+    LOGS_DIR.mkdir(exist_ok=True)
     logging.Formatter.converter = time.gmtime
     logging.config.dictConfig(LOGGING_CONFIG)
     logger = logging.getLogger(__name__)

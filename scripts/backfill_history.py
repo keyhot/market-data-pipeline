@@ -37,7 +37,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config.logging import init_logging  # noqa: E402
+from core.logging import init_logging  # noqa: E402
 from ingestion.binance_provider import BinanceProvider, _klines_to_frame  # noqa: E402
 from storage.writes import postgres_write_enabled, write_price_bars  # noqa: E402
 

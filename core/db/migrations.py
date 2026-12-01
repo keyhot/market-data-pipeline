@@ -31,12 +31,11 @@ from pathlib import Path
 
 import psycopg
 
-import storage.db as db
+import core.db.pool as db
+from core.paths import MIGRATIONS_DIR  # the scan dir: db/migrations/
 
 logger = logging.getLogger(__name__)
 
-# P7 swaps this local anchor for core.paths.MIGRATIONS_DIR (restructure design 3a).
-MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "db" / "migrations"
 _MIGRATION_FILE = re.compile(r"migrate_([0-9]+)\.sql")
 
 

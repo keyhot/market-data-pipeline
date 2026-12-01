@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-_DATA_ROOT = Path(__file__).parent.parent / "data"
+from core.paths import DATA_DIR
+
+_DATA_ROOT = DATA_DIR
 
 
 def utc_timestamp_str() -> str:

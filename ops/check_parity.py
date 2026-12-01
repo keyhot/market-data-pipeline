@@ -15,13 +15,13 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from core.db.pool import ping  # noqa: E402
 from scripts.backfill_postgres import (  # noqa: E402
     _parse_name,
     _read_csv,
     _snapshots_oldest_first,
 )
 from storage import postgres_store  # noqa: E402
-from storage.db import ping  # noqa: E402
 
 _CLOSE_TOLERANCE = 1e-4
 

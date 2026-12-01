@@ -1,6 +1,6 @@
 import pytest
 
-from scheduler.watchlist import (
+from core.watchlist import (
     DEFAULT_WATCHLIST_PATH,
     EventJobSpec,
     TickerJobSpec,

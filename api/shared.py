@@ -9,8 +9,8 @@ object is still created exactly once per process.
 import re
 
 from api.metrics import MetricsRegistry
-from config.exceptions import BaseAppException
-from config.logging import init_logging
+from core.errors import BaseAppException
+from core.logging import init_logging
 from scheduler.service import SchedulerService
 
 scheduler_service = SchedulerService()

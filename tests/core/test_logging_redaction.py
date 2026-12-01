@@ -5,7 +5,7 @@ payloads, so a formatted string walked straight through it."""
 import io
 import logging
 
-from config.logging import (
+from core.logging import (
     ContextFormatter,
     SensitiveDataFilter,
     init_logging,
@@ -96,7 +96,7 @@ def test_no_call_site_still_routes_an_exception_into_a_dropped_field():
     """The formatter renders `extra` now, so these are no longer silent — this
     pins the *reason* they are safe. If the format string is ever narrowed
     back, this is the test that should have to be deleted deliberately."""
-    from config.logging import ContextFormatter as _CF
+    from core.logging import ContextFormatter as _CF
 
     assert issubclass(_CF, logging.Formatter)
     record = logging.LogRecord("x", logging.ERROR, __file__, 1, "boom", (), None)

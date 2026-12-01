@@ -1,7 +1,7 @@
 import yfinance as yf
 from yfinance.exceptions import YFRateLimitError
 
-from config.exceptions import (
+from core.errors import (
     BaseAppException,
     DataProviderError,
     UnsupportedEventTypeError,

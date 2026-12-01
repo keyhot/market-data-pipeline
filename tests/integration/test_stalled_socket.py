@@ -21,8 +21,8 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from storage import db
-from storage.db import get_pool
+from core.db import pool as db
+from core.db.pool import get_pool
 
 _BUDGET = 1.0
 _SLACK = 0.75

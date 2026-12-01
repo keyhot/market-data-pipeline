@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from yfinance.exceptions import YFRateLimitError
 
-from config.exceptions import (
+from core.errors import (
     DataProviderError,
     DataTooLargeError,
     NoDataFoundError,

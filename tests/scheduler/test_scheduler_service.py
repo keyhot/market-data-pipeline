@@ -5,8 +5,8 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from core.watchlist import EventJobSpec, TickerJobSpec, Watchlist
 from scheduler.service import SchedulerService, scheduler_enabled
-from scheduler.watchlist import EventJobSpec, TickerJobSpec, Watchlist
 
 
 @pytest.fixture(autouse=True)

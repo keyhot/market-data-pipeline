@@ -23,7 +23,7 @@ def test_dockerignore_excludes_dumps_and_forecast_venv():
 
 
 def test_dockerignore_keeps_what_the_containers_read():
-    # logs/ is opened by config/logging.py; model/ holds the code the scheduler
+    # logs/ is opened by core/logging.py; model/ holds the code the scheduler
     # imports (model.predict). Neither may be excluded by this guard's own change.
     entries = _entries(".dockerignore")
     assert "logs/" not in entries

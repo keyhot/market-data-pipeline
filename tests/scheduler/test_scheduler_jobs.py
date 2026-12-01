@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from config.exceptions import NoDataFoundError
+from core.errors import NoDataFoundError
 from ingestion import factory
 from scheduler.jobs import run_event_job, run_inference_job, run_ticker_job
 

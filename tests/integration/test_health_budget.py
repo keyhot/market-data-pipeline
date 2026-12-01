@@ -27,8 +27,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from storage import db, postgres_store
-from storage.db import get_pool
+from core.db import pool as db
+from core.db.pool import get_pool
+from storage import postgres_store
 
 pytestmark = [
     pytest.mark.skipif(

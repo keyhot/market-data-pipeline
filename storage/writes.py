@@ -12,9 +12,9 @@ import threading
 
 import pandas as pd
 
-from config.exceptions import StorageWriteError
+from core.db.pool import DATABASE_URL_ENV, ping
+from core.errors import StorageWriteError
 from storage import postgres_store
-from storage.db import DATABASE_URL_ENV, ping
 
 POSTGRES_WRITE_ENABLED_ENV = "POSTGRES_WRITE_ENABLED"
 

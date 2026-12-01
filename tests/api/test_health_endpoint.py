@@ -201,7 +201,7 @@ def test_health_db_budget_covers_a_cold_unreachable_database():
     # (Reachable-but-slow is bounded separately: the probe carries a
     # statement_timeout of the same length, see test_db_deploy_guard.py.)
     from api.routers import ops
-    from storage import db
+    from core.db import pool as db
 
     ping_default = inspect.signature(db.ping).parameters["timeout_seconds"].default
     cold = db._ROLE_PROBE_TIMEOUT_SECONDS + ping_default

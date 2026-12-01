@@ -3,9 +3,10 @@ from pathlib import Path
 
 import yaml
 
-from schemas.enums import EventType, TimeRange
+from core.enums import EventType, TimeRange
+from core.paths import CONFIG_DIR
 
-DEFAULT_WATCHLIST_PATH = Path(__file__).parent.parent / "config" / "watchlist.yaml"
+DEFAULT_WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
 DEFAULT_INTERVAL_SECONDS = 300
 
 _VALID_TIME_RANGES = {member.value for member in TimeRange}

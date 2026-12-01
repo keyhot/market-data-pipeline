@@ -4,7 +4,7 @@ import threading
 import pandas as pd
 import pytest
 
-from config.exceptions import BaseAppException, NoDataFoundError
+from core.errors import BaseAppException, NoDataFoundError
 from ingestion.fetcher import fetch_ticker_async
 from ingestion.providers import MarketDataProvider
 

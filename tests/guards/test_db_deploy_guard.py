@@ -10,7 +10,7 @@ read-only whenever the process and the database disagree about which is which.
 
 import pytest
 
-import storage.db as db
+import core.db.pool as db
 
 
 @pytest.fixture(autouse=True)
@@ -102,7 +102,7 @@ class TestRoleProbeLatency:
     """
 
     _WATCHDOG_CONTENT_TIMEOUT = 5.0
-    _PING_TIMEOUT = 2.0  # storage.db.ping's default
+    _PING_TIMEOUT = 2.0  # core.db.pool.ping's default
 
     def test_probe_plus_ping_fits_inside_the_watchdog_content_timeout(self):
         worst_case = db._ROLE_PROBE_TIMEOUT_SECONDS + self._PING_TIMEOUT

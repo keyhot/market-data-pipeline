@@ -1,6 +1,6 @@
 import pandas as pd
 
-from config.exceptions import BaseAppException, DataTooLargeError, NoDataFoundError
+from core.errors import BaseAppException, DataTooLargeError, NoDataFoundError
 from ingestion.factory import get_default_provider
 from ingestion.providers import MarketDataProvider
 

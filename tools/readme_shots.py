@@ -9,7 +9,7 @@ a seeded random walk and made-up events. Caption them "example data".
 Nothing here can reach a database or the network:
 
 * DATABASE_URL is removed from the environment, never set;
-* storage.db.get_pool, ConnectionPool and psycopg.connect are replaced with
+* core.db.pool.get_pool, ConnectionPool and psycopg.connect are replaced with
   functions that raise, before the app is imported;
 * the scheduler, the Binance ingester and CSV snapshots are switched off;
 * the server binds 127.0.0.1:8765, not the stack's port 8000.
@@ -64,7 +64,7 @@ def _refuse_database() -> None:
 
     import psycopg
 
-    import storage.db as db
+    import core.db.pool as db
 
     def refuse(*_args, **_kwargs):
         raise RuntimeError("readme_shots: database access is refused")

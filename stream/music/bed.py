@@ -20,7 +20,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config.logging import init_logging
+from core.logging import init_logging
 from stream.music import library
 from stream.music.player import BedState, MediaStatus, tick
 

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from config.exceptions import (
+from core.errors import (
     BaseAppException,
     InvalidDateError,
     NoDataFoundError,

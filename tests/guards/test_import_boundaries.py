@@ -7,10 +7,10 @@ What it does:
   1. `git ls-files '*.py'`, `ast.parse` each file, collect every Import/ImportFrom at
      any depth (module level, function level, TYPE_CHECKING), resolving relative
      imports and the bare sibling imports that scripts/ uses through sys.path.
-  2. Map each file to a group by path (GROUP_BY_PREFIX; the P0 layout still has the
-     old directories, which map to the group they join: config/ + schemas/ -> core;
-     after P3 director/ and broadcast/ hold only the one-file shim of the live unit
-     path and still count as stream). A file with no group fails.
+  2. Map each file to a group by path (GROUP_BY_PREFIX; after P3 director/ and
+     broadcast/ hold only the one-file shim of the live unit path and still count as
+     stream; after P7 the kernel is `core/` and `api/responses.py` sits in api/).
+     A file with no group fails.
   3. Rule A: core imports nothing internal.
      Rule B: a cross-group import must go in an allowed direction (ALLOWED_DIRECTIONS)
      and must target `<group>.public` (or any `core.*`).
@@ -29,8 +29,9 @@ What it does:
      narrow `storage` shim of variant A, which the design keeps for good.
 
 Not seen by an AST check: file-path dependencies (V23 `world/plate.py` reading
-`api/static/...`, and V24, `storage/migrations.py` scanning `scripts/`, fixed in P5:
-it scans `db/migrations/`), dynamic imports.
+`api/static/...`, fixed in P7: it reads `core.paths.STATIC_DIR`; and V24,
+`storage/migrations.py` scanning `scripts/`, fixed in P5: it scans `db/migrations/`,
+now `core.paths.MIGRATIONS_DIR`), dynamic imports.
 V15 (`stream.soak_report` -> `broadcast.events`) is inside the stream group by the
 grouping above, so it has no row.
 """
@@ -68,17 +69,11 @@ GROUP_BY_PREFIX = [
     # music/ is gone: its package moved to stream/music/ (no shim, no unit ran it).
     ("director/", "stream"),
     ("broadcast/", "stream"),
-    # P0 layout: old directories that join a group (the code moves in P7).
-    # alerts/ left this list in P5: the package is ops/alerts/ now.
-    ("config/", "core"),
-    ("schemas/", "core"),
+    # alerts/ left this list in P5 (the package is ops/alerts/ now); config/ and
+    # schemas/ left it in P7 (config/ holds data files only, schemas/ is gone).
 ]
 # Exact files that sit in the directory of another group (checked before prefixes).
-GROUP_BY_FILE = {
-    "schemas/responses.py": "api",  # api/responses.py in P7; only api uses it
-    "storage/db.py": "core",  # core/db/pool.py in P7
-    "storage/migrations.py": "core",  # core/db/migrations.py in P7
-}
+GROUP_BY_FILE: dict[str, str] = {}  # empty since P7: every kernel file is under core/
 DOMAINS = {"ingestion", "world", "model", "stream", "ops"}
 
 # importer group -> groups it may import (a non-core target must be `<group>.public`).
@@ -284,11 +279,6 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("api/main.py", "scheduler.service", "V2", "P9", ""),
     # V3: api.main starts the WS ingester
     ("api/main.py", "ingestion.binance_ws", "V3", "P9", ""),
-    # V4: scheduler.watchlist -> core.watchlist
-    ("api/main.py", "scheduler.watchlist", "V4", "P7", ""),
-    ("api/routers/charts.py", "scheduler.watchlist", "V4", "P7", ""),
-    ("api/routers/world.py", "scheduler.watchlist", "V4", "P7", ""),
-    ("scripts/backfill_world_events.py", "scheduler.watchlist", "V4", "P7", ""),
     # V5: api market routes fetch through ingestion modules
     ("api/routers/market.py", "ingestion.event_fetcher", "V5", "P9", ""),
     ("api/routers/market.py", "ingestion.factory", "V5", "P9", ""),

@@ -55,11 +55,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.paths import STATIC_DIR
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_MANIFEST_PATH = (
-    Path(__file__).resolve().parents[1] / "api" / "static" / "world-plate-btc-eth.json"
-)
+DEFAULT_MANIFEST_PATH = STATIC_DIR / "world-plate-btc-eth.json"
 
 
 @dataclass(frozen=True)

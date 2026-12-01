@@ -19,9 +19,9 @@ from psycopg.errors import UndefinedTable
 from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
+from core.db.pool import get_pool
 from ingestion.liquidations import Liquidation
 from ingestion.liquidations.kraken import KrakenMinuteAgg
-from storage.db import get_pool
 
 logger = logging.getLogger(__name__)
 
