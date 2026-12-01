@@ -9,8 +9,10 @@ skips everything otherwise); nothing here connects at import.
 import pandas as pd
 import pytest
 
+from core.contracts import market, signals, world_events
 from core.db.pool import get_pool
-from storage import postgres_store
+from ingestion import repo as ingestion_repo
+from scheduler import repo as scheduler_repo
 
 BARS_SYMBOL = "ZZTEST"
 BACKFILL_SYMBOL = "ZZBF"
@@ -66,15 +68,15 @@ def _bars(close: float = 100.0) -> pd.DataFrame:
 
 
 def test_price_bars_upsert_is_idempotent():
-    assert postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars()) == 2
-    assert postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars()) == 2
+    assert ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars()) == 2
+    assert ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars()) == 2
 
     assert _count("price_bars", BARS_SYMBOL) == 2
 
 
 def test_price_bars_revised_fetch_wins():
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars(close=100.0))
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars(close=200.0))
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars(close=100.0))
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars(close=200.0))
 
     with get_pool().connection() as conn:
         row = conn.execute(
@@ -92,15 +94,15 @@ def test_corporate_events_upsert_is_idempotent():
         index=pd.to_datetime(["2026-02-10", "2026-05-10"], utc=True),
     )
 
-    postgres_store.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
-    postgres_store.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
+    ingestion_repo.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
+    ingestion_repo.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
 
     assert _count("corporate_events", BARS_SYMBOL) == 2
 
 
 def test_corporate_events_rejects_unknown_type():
     with pytest.raises(ValueError):
-        postgres_store.upsert_corporate_events(
+        ingestion_repo.upsert_corporate_events(
             BARS_SYMBOL, "actions", pd.DataFrame()
         )
 
@@ -117,16 +119,16 @@ def test_news_upsert_is_idempotent_and_skips_incomplete_rows():
         }
     )
 
-    assert postgres_store.upsert_news(BARS_SYMBOL, news) == 1
-    assert postgres_store.upsert_news(BARS_SYMBOL, news) == 1
+    assert ingestion_repo.upsert_news(BARS_SYMBOL, news) == 1
+    assert ingestion_repo.upsert_news(BARS_SYMBOL, news) == 1
 
     assert _count("news_items", BARS_SYMBOL) == 1
 
 
 def test_get_price_bars_reads_back_oldest_first():
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
 
-    bars = postgres_store.get_price_bars(BARS_SYMBOL, limit=10)
+    bars = market.get_price_bars(BARS_SYMBOL, limit=10)
 
     assert [bar["close"] for bar in bars] == [100.0, 101.0]
     assert bars[0]["timestamp"] < bars[1]["timestamp"]
@@ -134,9 +136,9 @@ def test_get_price_bars_reads_back_oldest_first():
 
 
 def test_get_price_bars_respects_limit_keeping_latest():
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
 
-    bars = postgres_store.get_price_bars(BARS_SYMBOL, limit=1)
+    bars = market.get_price_bars(BARS_SYMBOL, limit=1)
 
     assert len(bars) == 1
     assert bars[0]["close"] == 101.0
@@ -146,7 +148,7 @@ def test_record_ingestion_run_round_trips():
     from datetime import UTC, datetime
 
     started = datetime.now(UTC)
-    postgres_store.record_ingestion_run(
+    scheduler_repo.record_ingestion_run(
         TEST_JOB_ID, started, datetime.now(UTC), "success", rows_written=7
     )
 
@@ -163,13 +165,13 @@ def test_latest_success_times_returns_newest_success_per_job():
     from datetime import UTC, datetime, timedelta
 
     now = datetime.now(UTC)
-    postgres_store.record_ingestion_run(
+    scheduler_repo.record_ingestion_run(
         TEST_JOB_ID, now - timedelta(hours=2), now - timedelta(hours=2), "success"
     )
-    postgres_store.record_ingestion_run(TEST_JOB_ID, now, now, "success")
-    postgres_store.record_ingestion_run(TEST_JOB_ID, now, now, "error", error="x")
+    scheduler_repo.record_ingestion_run(TEST_JOB_ID, now, now, "success")
+    scheduler_repo.record_ingestion_run(TEST_JOB_ID, now, now, "error", error="x")
 
-    times = postgres_store.latest_success_times()
+    times = scheduler_repo.latest_success_times()
 
     assert times[TEST_JOB_ID] == now.isoformat()
 
@@ -216,19 +218,19 @@ def test_get_corporate_events_filters_and_orders():
         {"dividends": [0.25, 0.26]},
         index=pd.to_datetime(["2026-02-10", "2026-05-10"], utc=True),
     )
-    postgres_store.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
+    ingestion_repo.upsert_corporate_events(BARS_SYMBOL, "dividends", events)
 
-    stored = postgres_store.get_corporate_events(BARS_SYMBOL, event_type="dividends")
+    stored = market.get_corporate_events(BARS_SYMBOL, event_type="dividends")
 
     assert [e["value"] for e in stored] == [0.25, 0.26]
-    assert postgres_store.get_corporate_events(BARS_SYMBOL, event_type="splits") == []
-    assert len(postgres_store.get_corporate_events(BARS_SYMBOL)) == 2
+    assert market.get_corporate_events(BARS_SYMBOL, event_type="splits") == []
+    assert len(market.get_corporate_events(BARS_SYMBOL)) == 2
 
 
 def test_get_latest_closes_returns_newest_bar_per_symbol():
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
 
-    closes = postgres_store.get_latest_closes([BARS_SYMBOL, "ZZABSENT"])
+    closes = market.get_latest_closes([BARS_SYMBOL, "ZZABSENT"])
 
     assert len(closes) == 1
     assert closes[0]["symbol"] == BARS_SYMBOL
@@ -246,9 +248,9 @@ def test_get_news_items_newest_first():
             "summary": ["s1", "s2"],
         }
     )
-    postgres_store.upsert_news(BARS_SYMBOL, news)
+    ingestion_repo.upsert_news(BARS_SYMBOL, news)
 
-    items = postgres_store.get_news_items(BARS_SYMBOL)
+    items = market.get_news_items(BARS_SYMBOL)
 
     assert [i["title"] for i in items] == ["new", "old"]
 
@@ -266,10 +268,10 @@ def test_signals_upsert_is_idempotent():
         "direction": "up",
         "probability": 0.55,
     }
-    postgres_store.upsert_signals([signal])
-    postgres_store.upsert_signals([{**signal, "probability": 0.6}])
+    signals.upsert_signals([signal])
+    signals.upsert_signals([{**signal, "probability": 0.6}])
 
-    rows = postgres_store.get_signals(BARS_SYMBOL, "1m")
+    rows = signals.get_signals(BARS_SYMBOL, "1m")
 
     assert len(rows) == 1
     assert rows[0]["probability"] == 0.6
@@ -280,7 +282,7 @@ def test_world_events_append_and_read_back():
     from datetime import datetime, timezone
 
     ts = datetime(2026, 7, 19, tzinfo=timezone.utc)
-    postgres_store.append_world_events(
+    world_events.append_world_events(
         [
             {
                 "occurred_at": ts,
@@ -292,12 +294,12 @@ def test_world_events_append_and_read_back():
         ]
     )
 
-    events = postgres_store.get_world_events(symbol=BARS_SYMBOL)
+    events = world_events.get_world_events(symbol=BARS_SYMBOL)
 
     assert len(events) == 1
     assert events[0]["event_type"] == "volatility_spike"
     assert events[0]["payload"] == {"zscore": 3.2}
-    assert postgres_store.latest_world_event_time(
+    assert world_events.latest_world_event_time(
         "volatility_spike", BARS_SYMBOL
     ) == ts
 
@@ -314,7 +316,7 @@ def test_signal_resolution_round_trip():
     # symbol filter (oldest first, LIMIT 500): unscoped, it would resolve and
     # append world_events for any due signal of any symbol in the database
     # (KI-106). Scope its queue to the symbols this module cleans up.
-    real_unresolved = postgres_store.get_unresolved_signals
+    real_unresolved = signals.get_unresolved_signals
 
     def only_test_symbols(*args, **kwargs):
         # No LIMIT 500 window that foreign rows could fill ahead of ours.
@@ -322,8 +324,8 @@ def test_signal_resolution_round_trip():
         return [s for s in queue if s["symbol"] in _TEST_SYMBOLS]
 
     signal_ts = datetime(2026, 1, 5, tzinfo=timezone.utc)
-    postgres_store.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
-    postgres_store.upsert_signals(
+    ingestion_repo.upsert_price_bars(BARS_SYMBOL, "1d", _bars())
+    signals.upsert_signals(
         [
             {
                 "symbol": BARS_SYMBOL,
@@ -343,9 +345,9 @@ def test_signal_resolution_round_trip():
     ours = [r for r in resolutions if r["symbol"] == BARS_SYMBOL]
     assert len(ours) == 1
     assert ours[0]["outcome"] == "win"  # _bars closes rise 100 -> 101
-    stored = postgres_store.get_signals(BARS_SYMBOL, "1d")
+    stored = signals.get_signals(BARS_SYMBOL, "1d")
     assert stored[0]["outcome"] == "win"
-    events = postgres_store.get_world_events(
+    events = world_events.get_world_events(
         event_type="signal_resolved", symbol=BARS_SYMBOL
     )
     assert len(events) == 1
@@ -366,7 +368,7 @@ def test_live_append_path_under_the_natural_key_index():
     import psycopg
     import pytest
 
-    from storage.postgres_store import append_world_events
+    from core.contracts.world_events import append_world_events
 
     event = {
         "occurred_at": datetime(2026, 7, 22, 9, 0, tzinfo=timezone.utc),

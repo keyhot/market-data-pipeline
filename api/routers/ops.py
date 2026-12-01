@@ -14,8 +14,9 @@ from pydantic import BaseModel
 
 from api.responses import ApiResponse
 from api.shared import logger, metrics_registry, scheduler_service
-from storage.postgres_store import get_now_playing, world_liveness_times
-from storage.writes import (
+from core.contracts.health import world_liveness_times
+from core.contracts.now_playing import get_now_playing
+from core.db.guard import (
     postgres_readable,
     postgres_status,
     postgres_write_enabled,

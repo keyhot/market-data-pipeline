@@ -40,7 +40,7 @@ def test_soak_report_runs_as_the_documented_script(tmp_path):
     probe = (
         "import runpy; "
         f"runpy.run_path({str(script)!r}, run_name='_probe'); "
-        "import storage.postgres_store  # importable only if repo root was added"
+        "import core.contracts.world_events  # importable only if repo root was added"
     )
     result = subprocess.run(
         [sys.executable, "-c", probe],

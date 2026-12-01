@@ -16,9 +16,9 @@ from datetime import datetime, timezone
 import pandas as pd
 import websockets
 
+from core.db.guard import postgres_write_enabled
 from ingestion.binance_provider import BinanceProvider, _klines_to_frame
-from storage.postgres_store import latest_bar_timestamp
-from storage.writes import postgres_write_enabled, write_price_bars
+from ingestion.repo import latest_bar_timestamp, write_price_bars
 
 WS_INGEST_ENABLED_ENV = "WS_INGEST_ENABLED"
 WS_BASE_URL = "wss://stream.binance.com:9443/stream"

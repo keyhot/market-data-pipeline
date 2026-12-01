@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-import storage.postgres_store as ps
+from core.contracts import world_events
 
 
 def _capture_rows(monkeypatch):
@@ -18,7 +18,7 @@ def _capture_rows(monkeypatch):
         captured["rows"] = rows
         return len(rows)
 
-    monkeypatch.setattr(ps, "_executemany", fake_executemany)
+    monkeypatch.setattr(world_events, "_executemany", fake_executemany)
     return captured
 
 
@@ -39,6 +39,6 @@ def _capture_rows(monkeypatch):
 ])
 def test_append_world_events_normalizes_the_symbol(monkeypatch, events, symbols):
     captured = _capture_rows(monkeypatch)
-    assert ps.append_world_events(events) == len(events)
+    assert world_events.append_world_events(events) == len(events)
     # None -> NULL; real symbol uppercased
     assert [row[2] for row in captured["rows"]] == symbols

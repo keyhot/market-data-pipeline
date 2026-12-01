@@ -143,7 +143,7 @@ def detect_model_events(
 ) -> list[dict]:
     """Salience fed by the model's own track record rather than the market —
     the first rule where the world reacts to the inhabitant, not the price.
-    `accuracy` is storage.postgres_store.get_signal_accuracy output."""
+    `accuracy` is core.contracts.signals.get_signal_accuracy output."""
     from datetime import datetime, timezone
 
     config = config or SalienceConfig()
@@ -211,7 +211,7 @@ KNOWN_EVENT_TYPES = frozenset(
 # generating exactly these events on its own while the model stays silent —
 # that was the shape of KI-057 itself, with `stream_dropped`.
 #
-# `storage.postgres_store.world_liveness_times()` excludes exactly this set
+# `core.contracts.health.world_liveness_times()` excludes exactly this set
 # from its "is there recent world news" check. It is a subset of
 # KNOWN_EVENT_TYPES by construction (see the coverage test in
 # tests/unit/test_postgres_store_world_liveness.py, which also pins that the

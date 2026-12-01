@@ -177,7 +177,7 @@ def test_a_publish_failure_is_swallowed(monkeypatch, caplog):
     `publish` that never reaches the store also does not raise), so the stub
     records the call and the test asserts the real `publish` made it with this
     track's file and start time, and then logged the failure it swallowed."""
-    import storage.postgres_store as store
+    from stream.music import repo as music_repo
 
     calls = []
 
@@ -185,7 +185,7 @@ def test_a_publish_failure_is_swallowed(monkeypatch, caplog):
         calls.append(kwargs)
         raise RuntimeError("postgres is down")
 
-    monkeypatch.setattr(store, "set_now_playing", boom)
+    monkeypatch.setattr(music_repo, "set_now_playing", boom)
     monkeypatch.setattr(music_bed, "publish", _REAL_PUBLISH)
     track = _track()
 

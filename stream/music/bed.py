@@ -97,9 +97,9 @@ def publish(track, started_at: datetime) -> None:
     """Record the current track for the overlay. Never fatal: a Postgres blip
     should cost the credit line, not the music."""
     try:
-        from storage import postgres_store
+        from stream.music import repo as music_repo
 
-        postgres_store.set_now_playing(
+        music_repo.set_now_playing(
             track_file=track.file,
             title=track.title,
             artist=track.artist,

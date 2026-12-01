@@ -1,0 +1,201 @@
+"""The `signals` table: two writers (model, world.resolver), so it lives in the kernel.
+
+Moved out of the old `storage.postgres_store` and `storage.writes` (P8, design 4.5/4.6).
+"""
+
+from datetime import datetime
+
+from core.contracts.market import BAR_INTERVAL
+from core.db.guard import _write
+from core.db.pool import get_pool
+from core.db.sql import _as_datetime, _executemany
+
+_SIGNALS_SQL = """
+    INSERT INTO signals
+        (symbol, interval, signal_timestamp, model_version, horizon_bars,
+         direction, probability)
+    VALUES (%s, %s, %s, %s, %s, %s, %s)
+    ON CONFLICT (symbol, interval, signal_timestamp, model_version) DO UPDATE SET
+        horizon_bars = EXCLUDED.horizon_bars,
+        direction = EXCLUDED.direction,
+        probability = EXCLUDED.probability
+"""
+
+
+def upsert_signals(signals: list[dict]) -> int:
+    """Idempotent signal upsert; re-predicting the same bar never duplicates.
+    Resolution columns (resolved_at, outcome) are owned by the Sprint 10
+    resolver and deliberately untouched here."""
+    rows = [
+        (
+            s["symbol"].upper(),
+            s["interval"],
+            _as_datetime(s["signal_timestamp"]),
+            s["model_version"],
+            int(s["horizon_bars"]),
+            s["direction"],
+            float(s["probability"]),
+        )
+        for s in signals
+    ]
+    return _executemany(_SIGNALS_SQL, rows)
+
+
+def get_signals(
+    symbol: str, interval: str = BAR_INTERVAL, limit: int = 50
+) -> list[dict]:
+    """Latest signals for a symbol, newest first, outcomes included."""
+    with get_pool().connection() as conn:
+        rows = conn.execute(
+            "SELECT signal_timestamp, model_version, horizon_bars, direction,"
+            " probability, resolved_at, outcome FROM signals"
+            " WHERE symbol = %s AND interval = %s"
+            " ORDER BY signal_timestamp DESC LIMIT %s",
+            (symbol.upper(), interval, limit),
+        ).fetchall()
+    return [
+        {
+            "signal_timestamp": ts.isoformat(),
+            "model_version": version,
+            "horizon_bars": horizon,
+            "direction": direction,
+            "probability": probability,
+            "resolved_at": resolved.isoformat() if resolved else None,
+            "outcome": outcome,
+        }
+        for ts, version, horizon, direction, probability, resolved, outcome in rows
+    ]
+
+
+def get_signal_accuracy(
+    symbol: str, interval: str = "1m", window: int = 50
+) -> dict:
+    """Rolling honesty: hit rate and streak over the last `window` resolved
+    signals. Zero resolved signals is a defined empty result, not an error."""
+    with get_pool().connection() as conn:
+        rows = conn.execute(
+            "SELECT outcome, probability FROM signals"
+            " WHERE symbol = %s AND interval = %s AND resolved_at IS NOT NULL"
+            " ORDER BY signal_timestamp DESC LIMIT %s",
+            (symbol.upper(), interval, window),
+        ).fetchall()
+    outcomes = [outcome for outcome, _ in rows]
+    wins = outcomes.count("win")
+    streak = 0
+    for outcome in outcomes:  # newest first; count the leading run
+        if outcome != outcomes[0]:
+            break
+        streak += 1
+    return {
+        "symbol": symbol.upper(),
+        "interval": interval,
+        "window": window,
+        "resolved": len(outcomes),
+        "wins": wins,
+        "losses": len(outcomes) - wins,
+        "hit_rate": wins / len(outcomes) if outcomes else None,
+        "current_streak": streak,
+        "streak_outcome": outcomes[0] if outcomes else None,
+    }
+
+
+def get_all_signal_accuracy(symbols: list[str], interval: str = "1m") -> list[dict]:
+    """Accuracy summaries for many symbols (dashboard/overlay shape)."""
+    return [get_signal_accuracy(symbol, interval) for symbol in symbols]
+
+
+def get_model_accuracy(
+    symbols: list[str], interval: str = "1m", window: int = 50
+) -> dict:
+    """The model's combined track record over the last `window` resolved signals
+    **per symbol**, summed. `window` defaults to 50 to match the overlay strip's
+    get_signal_accuracy default, so the /world room's per-symbol numbers are
+    IDENTICAL to the strips and the combined is a clean aggregate — one honest
+    record on screen (KI-012: the room previously folded signal_resolved events
+    over a mixed event-window, showing a third, disagreeing number)."""
+    per = {s.upper(): get_signal_accuracy(s, interval, window) for s in symbols}
+    wins = sum(a["wins"] for a in per.values())
+    resolved = sum(a["resolved"] for a in per.values())
+    return {
+        "window": window,
+        "resolved": resolved,
+        "wins": wins,
+        "losses": resolved - wins,
+        "hit_rate": wins / resolved if resolved else None,
+        "per_symbol": {
+            s: {"resolved": a["resolved"], "wins": a["wins"], "hit_rate": a["hit_rate"]}
+            for s, a in per.items()
+        },
+    }
+
+
+def get_signal_record(interval: str = "1m") -> dict:
+    """The model's ALL-TIME record of resolved calls, for the public title
+    (`stream.broadcast.metadata`). Not windowed: the on-air strips show the last 50,
+    this is every call ever scored. `since` is the first resolved call's date;
+    `horizon_bars` is the latest call's horizon."""
+    with get_pool().connection() as conn:
+        wins, losses, since = conn.execute(
+            "SELECT count(*) FILTER (WHERE outcome = 'win'),"
+            " count(*) FILTER (WHERE outcome = 'loss'), min(signal_timestamp)"
+            " FROM signals WHERE interval = %s AND resolved_at IS NOT NULL",
+            (interval,),
+        ).fetchone()
+        row = conn.execute(
+            "SELECT horizon_bars FROM signals WHERE interval = %s"
+            " ORDER BY signal_timestamp DESC LIMIT 1",
+            (interval,),
+        ).fetchone()
+    return {
+        "wins": wins,
+        "losses": losses,
+        "since": since.date() if since else None,
+        "horizon_bars": row[0] if row else None,
+    }
+
+
+def get_unresolved_signals(limit: int = 500) -> list[dict]:
+    """Pending signals, oldest first — the resolver's work queue."""
+    with get_pool().connection() as conn:
+        rows = conn.execute(
+            "SELECT symbol, interval, signal_timestamp, model_version,"
+            " horizon_bars, direction, probability FROM signals"
+            " WHERE resolved_at IS NULL ORDER BY signal_timestamp LIMIT %s",
+            (limit,),
+        ).fetchall()
+    return [
+        {
+            "symbol": symbol,
+            "interval": interval,
+            "signal_timestamp": ts,
+            "model_version": version,
+            "horizon_bars": horizon,
+            "direction": direction,
+            "probability": probability,
+        }
+        for symbol, interval, ts, version, horizon, direction, probability in rows
+    ]
+
+
+def resolve_signal(
+    symbol: str,
+    interval: str,
+    signal_timestamp: datetime,
+    model_version: str,
+    outcome: str,
+) -> int:
+    """The single sanctioned signals UPDATE (docs/world-memory.md): fill
+    resolved_at/outcome exactly once — the resolved_at guard makes re-runs
+    no-ops, so restarts can't double-resolve."""
+    with get_pool().connection() as conn:
+        cursor = conn.execute(
+            "UPDATE signals SET resolved_at = now(), outcome = %s"
+            " WHERE symbol = %s AND interval = %s AND signal_timestamp = %s"
+            " AND model_version = %s AND resolved_at IS NULL",
+            (outcome, symbol.upper(), interval, signal_timestamp, model_version),
+        )
+        return cursor.rowcount
+
+
+def write_signals(signals: list[dict]) -> None:
+    _write("signals", lambda: upsert_signals(signals))

@@ -1,32 +1,46 @@
 # tests/unit/test_writes.py
-from unittest.mock import patch
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import DEFAULT, patch
 
 import pandas as pd
 import pytest
 
-from core.errors import StorageWriteError
-from storage import writes
-from storage.writes import (
+from core.db import guard
+from core.db.guard import (
     POSTGRES_WRITE_ENABLED_ENV,
     postgres_status,
     postgres_write_enabled,
-    write_events,
     write_metrics,
-    write_news,
-    write_price_bars,
 )
+from core.errors import StorageWriteError
+from ingestion.repo import write_events, write_news, write_price_bars
+
+
+@contextmanager
+def _store():
+    """The three upserts the writers call, mocked where they are looked up:
+    `write_*` live in `ingestion.repo` and call the upserts through that module's
+    globals, so that is the module to patch (not `core.db.guard`, not the old shim)."""
+    with patch.multiple(
+        "ingestion.repo",
+        upsert_price_bars=DEFAULT,
+        upsert_events_snapshot=DEFAULT,
+        upsert_news=DEFAULT,
+    ) as mocks:
+        yield SimpleNamespace(**mocks)
 
 
 @pytest.fixture(autouse=True)
 def reset_counts():
-    with writes._counts_lock:
-        saved = dict(writes._counts)
-        writes._counts.update(
+    with guard._counts_lock:
+        saved = dict(guard._counts)
+        guard._counts.update(
             {"price_bars": 0, "corporate_events": 0, "news_items": 0, "errors": 0}
         )
     yield
-    with writes._counts_lock:
-        writes._counts.update(saved)
+    with guard._counts_lock:
+        guard._counts.update(saved)
 
 
 def _bars():
@@ -50,7 +64,7 @@ def test_flag_explicit_off(monkeypatch):
 def test_write_is_noop_when_flag_disabled(monkeypatch):
     monkeypatch.setenv(POSTGRES_WRITE_ENABLED_ENV, "0")
 
-    with patch("storage.writes.postgres_store") as store:
+    with _store() as store:
         write_price_bars("AAPL", _bars())
 
     store.upsert_price_bars.assert_not_called()
@@ -60,7 +74,7 @@ def test_write_is_noop_when_flag_disabled(monkeypatch):
 def test_write_counts_rows_when_enabled(monkeypatch):
     monkeypatch.setenv(POSTGRES_WRITE_ENABLED_ENV, "true")
 
-    with patch("storage.writes.postgres_store") as store:
+    with _store() as store:
         store.upsert_price_bars.return_value = 5
         store.upsert_events_snapshot.return_value = 2
         store.upsert_news.return_value = 3
@@ -78,7 +92,7 @@ def test_write_counts_rows_when_enabled(monkeypatch):
 def test_write_failure_raises_storage_write_error(monkeypatch):
     monkeypatch.setenv(POSTGRES_WRITE_ENABLED_ENV, "true")
 
-    with patch("storage.writes.postgres_store") as store:
+    with _store() as store:
         store.upsert_price_bars.side_effect = RuntimeError("db down")
         with pytest.raises(StorageWriteError):
             write_price_bars("AAPL", _bars())
@@ -97,7 +111,7 @@ def test_write_failure_raises_storage_write_error(monkeypatch):
 def test_postgres_status(monkeypatch, flag, called, status):
     monkeypatch.setenv(POSTGRES_WRITE_ENABLED_ENV, flag)
 
-    with patch("storage.writes.ping", return_value=True) as ping:
+    with patch("core.db.guard.ping", return_value=True) as ping:
         assert postgres_status() == status
 
     assert ping.called is called
@@ -139,7 +153,7 @@ def test_postgres_readable(
     monkeypatch.delenv("DATABASE_URL", raising=False)
     for url in urls:
         monkeypatch.setenv("DATABASE_URL", url)
-    with patch("storage.writes.ping", return_value=ping_says) as ping:
+    with patch("core.db.guard.ping", return_value=ping_says) as ping:
         state = {"enabled": enabled, "connected": connected}
-        assert writes.postgres_readable(state) is expected
+        assert guard.postgres_readable(state) is expected
     assert ping.call_count == calls

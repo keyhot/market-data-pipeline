@@ -2,7 +2,7 @@
 
 `tests/conftest.py` promises that unit and API tests run without a live
 Postgres.  Writes-off alone does not deliver that: with `POSTGRES_WRITE_ENABLED=0`
-`storage.writes.postgres_readable()` falls through to the real `DATABASE_URL`
+`core.db.guard.postgres_readable()` falls through to the real `DATABASE_URL`
 and pings it, so `/health`'s tests took 7.22s instead of 1.29s on any box that
 exports one.  The fixture has to own *both* variables the offline path reads.
 """

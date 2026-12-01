@@ -361,7 +361,7 @@ def main() -> int:
 
     refresher = None
     if metadata_enabled():
-        from storage.postgres_store import get_signal_record
+        from core.contracts.signals import get_signal_record
 
         refresher = MetadataRefresher(
             client,

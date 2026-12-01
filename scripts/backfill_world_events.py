@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.logging import init_logging  # noqa: E402
 from core.watchlist import load_watchlist  # noqa: E402
 from ingestion.binance_provider import BinanceProvider, _klines_to_frame  # noqa: E402
-from storage.postgres_store import append_world_events_backfill  # noqa: E402
+from world.repo import append_world_events_backfill  # noqa: E402
 from world.salience import SalienceConfig, detect_events  # noqa: E402
 
 logger = logging.getLogger(__name__)

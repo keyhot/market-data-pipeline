@@ -26,7 +26,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from storage.postgres_store import append_world_events
+from core.contracts.world_events import append_world_events
 
 logger = logging.getLogger(__name__)
 

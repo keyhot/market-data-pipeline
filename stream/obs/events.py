@@ -10,7 +10,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from storage.postgres_store import append_world_events, latest_world_event_time
+from core.contracts.world_events import append_world_events, latest_world_event_time
 
 logger = logging.getLogger(__name__)
 

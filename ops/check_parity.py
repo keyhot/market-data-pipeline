@@ -15,13 +15,13 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from core.contracts import market  # noqa: E402
 from core.db.pool import ping  # noqa: E402
 from scripts.backfill_postgres import (  # noqa: E402
     _parse_name,
     _read_csv,
     _snapshots_oldest_first,
 )
-from storage import postgres_store  # noqa: E402
 
 _CLOSE_TOLERANCE = 1e-4
 
@@ -75,7 +75,7 @@ def main() -> int:
         if csv_df is None:
             print(f"skipped (not a valid snapshot): {path}")
             continue
-        stored = postgres_store.get_price_bars(symbol, limit=len(csv_df) + 100)
+        stored = market.get_price_bars(symbol, limit=len(csv_df) + 100)
         all_mismatches.extend(compare_bars(symbol, csv_df, stored))
         checked += 1
 

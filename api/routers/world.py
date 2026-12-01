@@ -13,13 +13,11 @@ from fastapi.responses import HTMLResponse
 from api.responses import ApiResponse
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
 from api.templating import _TEMPLATES_DIR, _render_template
+from core.contracts.market import get_price_bars
+from core.contracts.signals import get_model_accuracy
+from core.contracts.world_events import get_world_events
 from core.errors import BaseAppException, NoDataFoundError
 from core.watchlist import load_watchlist
-from storage.postgres_store import (
-    get_model_accuracy,
-    get_price_bars,
-    get_world_events,
-)
 from world import light, monitors, reactions, text_layout, visuals
 from world.plate import glow_chart_overlaps, load_manifest, watchlist_disagreements
 from world.reactions import attach_reactions

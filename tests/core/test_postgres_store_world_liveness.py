@@ -1,4 +1,4 @@
-"""storage.postgres_store.world_liveness_times, DB-free.
+"""core.contracts.health.world_liveness_times, DB-free.
 
 No live Postgres runs in this suite (tests/integration/test_postgres_store.py
 covers the real thing when one is up) — these pin the reader's SQL contract
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from storage import postgres_store
+from core.contracts import health
 from world.salience import BROADCAST_APPARATUS_EVENT_TYPES, KNOWN_EVENT_TYPES
 
 _SIGNAL_TS = datetime(2026, 7, 19, 12, 0, tzinfo=timezone.utc)
@@ -76,14 +76,14 @@ def _wire(monkeypatch, row, acquire_takes: float = 0.0):
     # `row` is the one combined SELECT's result, `(signal, event)`. The
     # leading set_config() call returns the same fake row; nothing reads it.
     clock = _Clock()
-    monkeypatch.setattr(postgres_store.time, "monotonic", clock)
+    monkeypatch.setattr(health.time, "monotonic", clock)
 
     def advance():
         clock.now += acquire_takes
 
     conn = _FakeConnection(row)
     pool = _FakePool(conn, on_acquire=advance)
-    monkeypatch.setattr(postgres_store, "get_pool", lambda: pool)
+    monkeypatch.setattr(health, "get_pool", lambda: pool)
     return conn, pool
 
 
@@ -95,7 +95,7 @@ def test_sets_a_statement_timeout_before_the_read(monkeypatch):
     # local (set_config's third argument), or it protects nothing.
     conn, _ = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS))
 
-    postgres_store.world_liveness_times()
+    health.world_liveness_times()
 
     assert conn.queries[0] == "SELECT set_config('statement_timeout', %s, true)"
     assert len(conn.queries) == 2
@@ -109,7 +109,7 @@ def test_one_deadline_covers_the_acquire_and_both_reads(monkeypatch):
     # one statement_timeout bounds them together.
     conn, pool = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS), acquire_takes=1.5)
 
-    postgres_store.world_liveness_times(timeout_seconds=2.0)
+    health.world_liveness_times(timeout_seconds=2.0)
 
     assert pool.timeouts_seen == [2.0]
     assert conn.params[0] == ("500ms",)
@@ -122,7 +122,7 @@ def test_a_spent_budget_never_disables_the_statement_timeout(monkeypatch):
     conn, _ = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS), acquire_takes=1.9996)
 
     with pytest.raises(TimeoutError):
-        postgres_store.world_liveness_times(timeout_seconds=2.0)
+        health.world_liveness_times(timeout_seconds=2.0)
 
     assert conn.queries == []
 
@@ -135,7 +135,7 @@ def test_no_budget_left_does_not_even_acquire(monkeypatch):
     _, pool = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS))
 
     with pytest.raises(TimeoutError):
-        postgres_store.world_liveness_times(timeout_seconds=0.0)
+        health.world_liveness_times(timeout_seconds=0.0)
 
     assert pool.timeouts_seen == []
 
@@ -143,7 +143,7 @@ def test_no_budget_left_does_not_even_acquire(monkeypatch):
 def test_excludes_broadcast_apparatus_events(monkeypatch):
     conn, _ = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS))
 
-    postgres_store.world_liveness_times()
+    health.world_liveness_times()
 
     assert len(conn.queries) == 2
     query = conn.queries[1]
@@ -196,9 +196,9 @@ def test_bounds_the_connection_acquire_wait(monkeypatch):
     # for the gap between that check and this call, not the only guard.
     _, pool = _wire(monkeypatch, (_SIGNAL_TS, _EVENT_TS))
 
-    postgres_store.world_liveness_times()
+    health.world_liveness_times()
 
-    assert pool.timeouts_seen == [postgres_store._HEALTH_PROBE_TIMEOUT_SECONDS]
+    assert pool.timeouts_seen == [health._HEALTH_PROBE_TIMEOUT_SECONDS]
 
 
 @pytest.mark.parametrize("stored", [
@@ -213,7 +213,7 @@ def test_bounds_the_connection_acquire_wait(monkeypatch):
 def test_world_liveness_times_returns_the_stored_pair_in_order(monkeypatch, stored):
     _wire(monkeypatch, stored)
 
-    latest_signal, latest_event = postgres_store.world_liveness_times()
+    latest_signal, latest_event = health.world_liveness_times()
 
     assert latest_signal == stored[0]
     assert latest_event == stored[1]

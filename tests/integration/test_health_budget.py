@@ -27,9 +27,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from core.contracts import health
 from core.db import pool as db
 from core.db.pool import get_pool
-from storage import postgres_store
 
 pytestmark = [
     pytest.mark.skipif(
@@ -61,7 +61,7 @@ def test_the_reader_stops_at_its_deadline_when_queries_block():
     with _blocked("signals", "world_events"):
         started = time.monotonic()
         with pytest.raises(psycopg.errors.QueryCanceled):
-            postgres_store.world_liveness_times(timeout_seconds=_BUDGET)
+            health.world_liveness_times(timeout_seconds=_BUDGET)
         elapsed = time.monotonic() - started
 
     assert elapsed < _BUDGET + _SLACK

@@ -8,10 +8,10 @@ from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
+from core.db.guard import postgres_write_enabled
 from core.watchlist import Watchlist, load_watchlist
 from scheduler import jobs
-from storage.postgres_store import latest_success_times, record_ingestion_run
-from storage.writes import postgres_write_enabled
+from scheduler.repo import latest_success_times, record_ingestion_run
 from world.salience import salience_enabled
 from world.trader_events import trader_mirror_enabled
 

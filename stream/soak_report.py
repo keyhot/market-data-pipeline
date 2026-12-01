@@ -322,7 +322,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    from storage.postgres_store import get_world_events
+    from core.contracts.world_events import get_world_events
 
     window_start, window_end = window_bounds(
         args.hours, args.ending, datetime.now(timezone.utc)

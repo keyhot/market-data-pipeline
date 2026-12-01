@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pandas as pd
 
-from storage.postgres_store import append_world_events, latest_world_event_time
+from core.contracts.world_events import append_world_events, latest_world_event_time
 from world.salience import SalienceConfig, detect_events
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ def record_model_events(
 ) -> list[dict]:
     """Check the model's track record for salient patterns (losing streaks)
     and append them — same DB-backed cooldown as market events."""
-    from storage.postgres_store import get_signal_accuracy
+    from core.contracts.signals import get_signal_accuracy
     from world.salience import detect_model_events
 
     config = config or SalienceConfig()

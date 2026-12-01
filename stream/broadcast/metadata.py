@@ -6,7 +6,7 @@ changing. The title now says what the stream is FOR; the description carries
 what is true right now — the model's all-time record of calls, losses included.
 
 Pure: a record dict in, strings out. No client, no clock, no DB. The record
-comes from `storage.postgres_store.get_signal_record()` — the ALL-TIME
+comes from `core.contracts.signals.get_signal_record()` — the ALL-TIME
 `signals` table, never `/world/state`, whose record and `first_seen` are a
 500-event window. A missing key raises rather than defaults: a confident wrong
 figure on the public page is worse than a skipped refresh the runner retries.

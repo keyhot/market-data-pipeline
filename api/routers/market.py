@@ -15,10 +15,10 @@ from ingestion.event_fetcher import fetch_events
 from ingestion.factory import get_default_provider
 from ingestion.fetcher import fetch_ticker_async
 from ingestion.news_fetcher import fetch_news
+from ingestion.repo import write_events, write_news, write_price_bars
 from storage.filesystem import csv_write_enabled, save_csv
 from storage.naming import raw_data_path, raw_event_path
 from storage.news_store import CsvNewsStore
-from storage.writes import write_events, write_news, write_price_bars
 
 router = APIRouter()
 

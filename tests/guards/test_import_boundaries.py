@@ -284,15 +284,10 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("api/routers/market.py", "ingestion.factory", "V5", "P9", ""),
     ("api/routers/market.py", "ingestion.fetcher", "V5", "P9", ""),
     ("api/routers/market.py", "ingestion.news_fetcher", "V5", "P9", ""),
-    # V6: api -> storage.postgres_store
-    ("api/routers/charts.py", "storage.postgres_store", "V6", "P8", ""),
-    ("api/routers/ops.py", "storage.postgres_store", "V6", "P8", ""),
-    ("api/routers/sse.py", "storage.postgres_store", "V6", "P8", ""),
-    ("api/routers/stored.py", "storage.postgres_store", "V6", "P8", ""),
-    ("api/routers/world.py", "storage.postgres_store", "V6", "P8", ""),
-    # V7: api -> storage.writes
-    ("api/routers/market.py", "storage.writes", "V7", "P8", ""),
-    ("api/routers/ops.py", "storage.writes", "V7", "P8", ""),
+    # V6: fixed in P8 (api -> core.contracts.*), no row left.
+    # V7: api.routers.ops -> core.db.guard (fixed in P8); api.routers.market
+    # writes through ingestion.repo until ingestion.public exists (P9).
+    ("api/routers/market.py", "ingestion.repo", "V7", "P9", ""),
     # V8: api market -> storage csv helpers (fix lands with ingestion.public)
     ("api/routers/market.py", "storage.filesystem", "V8", "P9", ""),
     ("api/routers/market.py", "storage.naming", "V8", "P9", ""),
@@ -310,39 +305,29 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("api/routers/world.py", "world.visuals", "V9", "P9", ""),
     ("api/templating.py", "world.state", "V9", "P9", ""),
     ("api/templating.py", "world.visuals", "V9", "P9", ""),
-    # V11: broadcast/director events -> storage.postgres_store
-    ("stream/broadcast/events.py", "storage.postgres_store", "V11", "P8", ""),
-    ("stream/director/events.py", "storage.postgres_store", "V11", "P8", ""),
-    # V12: broadcast.service -> storage.postgres_store
-    ("stream/broadcast/service.py", "storage.postgres_store", "V12", "P8", ""),
+    # V11 and V12: fixed in P8 (broadcast/director events and broadcast.service
+    # -> core.contracts).
     # V14: ops.alerts.rules -> broadcast.service constant
     ("ops/alerts/rules.py", "stream.broadcast.service", "V14", "P9", ""),
-    # V16: stream.soak_report -> storage.postgres_store
-    ("stream/soak_report.py", "storage.postgres_store", "V16", "P8", ""),
+    # V16: fixed in P8 (stream.soak_report -> core.contracts.world_events).
     # V17: stream.soak_report -> world.state
     ("stream/soak_report.py", "world.state", "V17", "P9", ""),
-    # V18: ingestion.binance_ws -> storage
-    ("ingestion/binance_ws.py", "storage.postgres_store", "V18", "P8", ""),
-    ("ingestion/binance_ws.py", "storage.writes", "V18", "P8", ""),
-    # V20: world -> storage.postgres_store (stream/obs/events.py: ex world)
-    ("stream/obs/events.py", "storage.postgres_store", "V20", "P8", ""),
-    ("world/events.py", "storage.postgres_store", "V20", "P8", ""),
-    ("world/resolver.py", "storage.postgres_store", "V20", "P8", ""),
-    ("world/trader_events.py", "storage.postgres_store", "V20", "P8", ""),
+    # V18 (ingestion.binance_ws -> ingestion.repo + core.db.guard) and V20 (world,
+    # stream.obs.events -> core.contracts.*): fixed in P8, no row left.
     # V21: scheduler -> storage / ingestion / world / model.predict
     ("scheduler/jobs.py", "ingestion.event_fetcher", "V21", "P9", ""),
     ("scheduler/jobs.py", "ingestion.factory", "V21", "P9", ""),
     ("scheduler/jobs.py", "ingestion.fetcher", "V21", "P9", ""),
+    ("scheduler/jobs.py", "ingestion.repo", "V21", "P9", ""),
     ("scheduler/jobs.py", "model.predict", "V21", "P9", ""),
-    ("scheduler/jobs.py", "storage.filesystem", "V21", "P8", ""),
-    ("scheduler/jobs.py", "storage.naming", "V21", "P8", ""),
-    ("scheduler/jobs.py", "storage.postgres_store", "V21", "P8", ""),
-    ("scheduler/jobs.py", "storage.writes", "V21", "P8", ""),
+    # P8 fixed the postgres_store/writes edges (core.contracts, core.db.guard,
+    # scheduler.repo). Writes go through ingestion.repo until ingestion.public (P9);
+    # the csv helpers move to ingestion.raw_files with ingestion.public (P9, not P8).
+    ("scheduler/jobs.py", "storage.filesystem", "V21", "P9", ""),
+    ("scheduler/jobs.py", "storage.naming", "V21", "P9", ""),
     ("scheduler/jobs.py", "world.events", "V21", "P9", ""),
     ("scheduler/jobs.py", "world.resolver", "V21", "P9", ""),
     ("scheduler/jobs.py", "world.trader_events", "V21", "P9", ""),
-    ("scheduler/service.py", "storage.postgres_store", "V21", "P8", ""),
-    ("scheduler/service.py", "storage.writes", "V21", "P8", ""),
     ("scheduler/service.py", "world.salience", "V21", "P9", ""),
     ("scheduler/service.py", "world.trader_events", "V21", "P9", ""),
     # V22: model + research scripts -> narrow storage shim (variant A, permanent)
@@ -416,13 +401,15 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ),
     # V26: not in the design table: wrappers and scripts that move, and the two
     # frozen ingestion paths (design item 7)
+    # Review finding 1 (P0-P6): this row does not clear in P8, backfill_postgres
+    # stays in scripts/. P9: helpers go public in ingestion.public or move into
+    # ops/check_parity.py.
     ("ops/check_parity.py", "scripts.backfill_postgres", "V26", "P8", ""),
-    ("ops/check_parity.py", "storage.postgres_store", "V26", "P8", ""),
     ("scripts/backfill_history.py", "ingestion.binance_provider", "V26", "P9", ""),
-    ("scripts/backfill_history.py", "storage.writes", "V26", "P8", ""),
-    ("scripts/backfill_postgres.py", "storage.postgres_store", "V26", "P8", ""),
+    ("scripts/backfill_history.py", "ingestion.repo", "V26", "P9", ""),
+    ("scripts/backfill_postgres.py", "ingestion.repo", "V26", "P9", ""),
     ("scripts/backfill_world_events.py", "ingestion.binance_provider", "V26", "P9", ""),
-    ("scripts/backfill_world_events.py", "storage.postgres_store", "V26", "P8", ""),
+    ("scripts/backfill_world_events.py", "world.repo", "V26", "P9", ""),
     ("scripts/backfill_world_events.py", "world.salience", "V26", "P9", ""),
     (
         "scripts/e17_a0_report.py",
@@ -453,7 +440,6 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
     ("scripts/stream_ctl.py", "stream.obs.control", "V26", "P11", ""),
     ("scripts/stream_scene.py", "stream.obs.scene", "V26", "P10", ""),
     ("scripts/stream_watchdog.py", "stream.watchdog", "V26", "P11", ""),
-    ("stream/music/bed.py", "storage.postgres_store", "V26", "P8", ""),
 ]
 
 

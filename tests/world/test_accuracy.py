@@ -70,7 +70,7 @@ def test_record_model_events_appends(mock_latest, mock_append):
     from world.events import record_model_events
 
     with patch(
-        "storage.postgres_store.get_signal_accuracy",
+        "core.contracts.signals.get_signal_accuracy",
         return_value=_accuracy(["loss"] * 4),
     ):
         written = record_model_events("BTCUSDT")

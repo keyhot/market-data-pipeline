@@ -18,12 +18,9 @@ leaves the signal pending for the next run.
 import logging
 from datetime import datetime, timedelta, timezone
 
-from storage.postgres_store import (
-    append_world_events,
-    get_bar_close,
-    get_unresolved_signals,
-    resolve_signal,
-)
+from core.contracts.market import get_bar_close
+from core.contracts.signals import get_unresolved_signals, resolve_signal
+from core.contracts.world_events import append_world_events
 
 # Bar-interval durations the resolver understands.
 INTERVAL_DELTAS = {"1m": timedelta(minutes=1), "1d": timedelta(days=1)}
