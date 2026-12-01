@@ -4,7 +4,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from api.main import app
-from config.exceptions import NoDataFoundError
+from core.errors import NoDataFoundError
 
 client = TestClient(app)
 

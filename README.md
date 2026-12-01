@@ -75,16 +75,13 @@ show. The mood comes from recent events in the log.*
 | `scheduler/` | Timed background jobs that ingest the watchlist, plus market-hours rules. |
 | `world/` | The core idea: salience rules, event types, the resolver, `project_state()`, and the room's visual rules. |
 | `model/` | LightGBM features, training, backtest and prediction, plus the research experiments. |
-| `director/` | Scene switching and commentary from phrase banks, with optional text-to-speech. |
-| `stream/` | The stream watchdog, the OBS scene spec and the uptime (soak) report. |
-| `broadcast/` | The YouTube Live broadcast lifecycle. |
-| `music/` | The music bed's credits manifest and player. |
-| `alerts/` | Rules and a mailer that put failures in front of a person. |
+| `stream/` | The live stream: `director/` (scene switching and commentary, optional text-to-speech), `broadcast/` (the YouTube Live lifecycle), `music/` (the music bed's credits manifest and player), `obs/` (OBS control, the scene spec and the stream-event writer), the watchdog and the uptime (soak) report. |
+| `ops/` | Alerting (rules, mailer, the timer runner), the nightly Postgres backup, the smoke test and the parity check. |
 | `schemas/` | Response and enum types shared by the API. |
 | `config/` | The watchlist, logging, the freqtrade dry-run config and music credits. |
-| `db/` | `init.sql`, the database schema. |
-| `scripts/` | Command-line entry points: stream control, backfills, reports, the smoke test. |
-| `tools/` | Art and measurement tools, and the script that makes this README's screenshots. |
+| `db/` | `init.sql`, the database schema, and `migrations/` (the `migrate_NNN.sql` files). |
+| `scripts/` | Research scripts and reports, the backfills, and one-file shims at the old paths the host timer and cron still run. |
+| `tools/` | Art and QA tools (scene capture, screenshot gates, the character sheet, the boot check), and the script that makes this README's screenshots. |
 | `tests/` | The offline test suite and the opt-in integration tests. |
 | `docs/` | Design docs that must stay next to the code, and the README images. |
 
@@ -96,7 +93,7 @@ You need Docker with Compose. For development you also need Python 3.11 or newer
 ```bash
 cp .env.example .env                # local-development defaults
 docker compose up -d --build        # starts Postgres, the API and the scheduler
-./scripts/smoke_test.sh             # optional: waits for a stored bar and checks the API
+./ops/smoke_test.sh                 # optional: waits for a stored bar and checks the API
 ```
 
 Then open:

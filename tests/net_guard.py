@@ -3,7 +3,7 @@
 Before this, nothing stopped a unit test from opening a real connection. The
 scheduler service tests ran the real `trader:mirror` job, which asks the default
 FREQTRADE_URL host `freqtrade`; that only failed because the name does not
-resolve on a developer box. And with DATABASE_URL unset, storage.db falls back
+resolve on a developer box. And with DATABASE_URL unset, core.db.pool falls back
 to the live Postgres on localhost:5432 (KI-083, KI-106). This module is the one
 place the rules live; tests/conftest.py applies them per test and
 tests/unit/test_net_guard.py pins them on fakes.
@@ -70,7 +70,7 @@ import connect` bound before the fixture ran; ctypes or cffi on libpq; a
 psycopg2 connect bound before the fixture (psycopg2 is not installed); and a
 connection opened outside a test (collection, a wider-scoped fixture), which
 this fixture neither sees nor closes. psycopg.connect is refused with the
-test's name but not recorded: storage.db's callers degrade on it by design
+test's name but not recorded: core.db.pool's callers degrade on it by design
 (KI-083), and recording it failed 4 tests at teardown.
 """
 
@@ -84,7 +84,7 @@ import psycopg
 
 # Loopback ports where a service of this host listens, and what it is. The
 # first five are this repo's own (docker-compose.yml, .env.example,
-# config/freqtrade/config.json, scripts/stream_ctl.py, .github/workflows/ci.yml);
+# config/freqtrade/config.json, stream/obs/control.py, .github/workflows/ci.yml);
 # the rest are other services `ss -ltn` showed on the development host.
 LIVE_SERVICES = {
     5432: "the live Postgres",
@@ -223,7 +223,7 @@ def make_refuse(nodeid: str, attempts: list[str]):
             attempts.append(what)
         raise NetworkBlocked(
             f"{nodeid}: the unit suite reaches no network ({what}: {reason}). "
-            "Stub the client at its seam, as tests/unit/test_scheduler_service.py "
+            "Stub the client at its seam, as tests/scheduler/test_scheduler_service.py "
             "does for the scheduler jobs; a server the test starts itself on an "
             "ephemeral loopback port is allowed. See tests/net_guard.py."
         )
@@ -266,7 +266,7 @@ def install_postgres_drivers(monkeypatch, refuse) -> None:
         return refused
 
     # psycopg.connect is the module attribute tests/conftest.py (KI-083) already
-    # rebinds, and storage.db's role probe and connect_read_only call it: their
+    # rebinds, and core.db.pool's role probe and connect_read_only call it: their
     # callers swallow the error and degrade (ping() is False), so a refusal
     # there is raised with the test's name but not recorded.
     monkeypatch.setattr(psycopg, "connect", blocked("psycopg.connect", record=False))

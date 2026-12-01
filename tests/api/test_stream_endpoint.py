@@ -23,7 +23,7 @@ def _bar(minute, close):
 
 # The bar stream's window is `get_price_bars(symbol, interval, 10)`: the latest
 # `limit` bars, oldest first (the SQL is ORDER BY bar_timestamp DESC LIMIT n,
-# then reversed in Python; storage/postgres_store.py). Stubs for it come from
+# then reversed in Python; core/contracts/market.py). Stubs for it come from
 # one helper that applies that same ordering to a table of stored bars, so no
 # test can hand the stream an order the real getter never returns.
 def _stored_window(table, limit):

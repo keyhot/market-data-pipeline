@@ -6,10 +6,10 @@ test — same truth-over-vanity rule as the backtest.
 import argparse
 from datetime import datetime, timedelta, timezone
 
-# KI-007: `python scripts/soak_report.py` puts scripts/ — not the repo root — on
-# sys.path, so the wrapper in scripts/soak_report.py inserts the root before it
-# imports this module (tests/unit/test_soak_report.py pins that).
-from world.state import is_degraded_stream_event
+# Run it as `python -m stream.soak_report` from the repo root (KI-007: the old wrapper
+# `scripts/soak_report.py` put scripts/, not the root, on sys.path; P10 retired it;
+# tests/stream/test_soak_report.py pins the `-m` form).
+from world.public import is_degraded_stream_event
 
 
 def compute_uptime(
@@ -242,9 +242,9 @@ def _report_event_types() -> list[str]:
     """The types the report actually folds — sourced from the registries that
     own them, so adding a stream/broadcast/director event can't leave the
     report silently blind to it."""
-    from broadcast.events import BROADCAST_EVENT_TYPES
-    from director.events import DIRECTOR_EVENT_TYPES
-    from world.stream_events import STREAM_EVENT_TYPES
+    from stream.broadcast.events import BROADCAST_EVENT_TYPES
+    from stream.director.events import DIRECTOR_EVENT_TYPES
+    from stream.obs.events import STREAM_EVENT_TYPES
 
     return sorted(STREAM_EVENT_TYPES | BROADCAST_EVENT_TYPES | DIRECTOR_EVENT_TYPES)
 
@@ -322,7 +322,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    from storage.postgres_store import get_world_events
+    from core.contracts.world_events import get_world_events
 
     window_start, window_end = window_bounds(
         args.hours, args.ending, datetime.now(timezone.utc)

@@ -250,7 +250,7 @@ import { buildMonitorGraphics } from "./monitors.js";
     // one — a missing manifest, a texture that will not decode, KI-045's shape
     // — they fall back to the canvas fractions the procedural room has always
     // used, so the degraded path stays exactly as watchable as it is today.
-    // Both branches are executed in node by tests/api/test_world_page.py;
+    // Both branches are executed in node by tests/api/world_page/;
     // substring checks over the page could not tell them apart.
     const CAST_FRACTIONS = { model: 0.32, trader: 0.62 };
 

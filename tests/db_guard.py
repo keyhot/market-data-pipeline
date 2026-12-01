@@ -199,7 +199,7 @@ def check_conninfo(conninfo: str = "", **kwargs) -> None:
 
 def install_connection_gate(monkeypatch) -> None:
     """Check the port of every psycopg connection before it is made."""
-    from storage import db
+    from core.db import pool as db
 
     real_connect = psycopg.connect
     real_class_connect = psycopg.Connection.connect
@@ -246,7 +246,7 @@ def scrub_routing_env(monkeypatch) -> None:
 
 def pin_default_url(monkeypatch, url: str) -> None:
     """A pool built with DATABASE_URL unset can no longer fall back to 5432."""
-    from storage import db
+    from core.db import pool as db
 
     monkeypatch.setattr(db, "_DEFAULT_DATABASE_URL", url)
 
@@ -254,7 +254,7 @@ def pin_default_url(monkeypatch, url: str) -> None:
 def refuse_all_connections(monkeypatch) -> list:
     """For tests that must stay offline. Returns the list of attempts, so a
     test whose code under test swallows the error can still be failed."""
-    from storage import db
+    from core.db import pool as db
 
     attempts: list = []
 

@@ -238,16 +238,16 @@ def test_lifespan_starts_and_stops_the_scheduler_once_in_order(monkeypatch):
     from fastapi.testclient import TestClient
 
     import api.main as main
+    from scheduler import worker
 
     calls = []
-    monkeypatch.setattr(main, "scheduler_enabled", lambda: True)
-    monkeypatch.setattr(main, "ws_ingest_enabled", lambda: False)
-    monkeypatch.setattr(
-        main.scheduler_service, "start", lambda: calls.append("start")
-    )
-    monkeypatch.setattr(
-        main.scheduler_service, "shutdown", lambda: calls.append("shutdown")
-    )
+    # P9: the lifespan calls start_worker/stop_worker, which look these names up in
+    # scheduler.worker (patching api.main or scheduler.public would not bite).
+    monkeypatch.setattr(worker, "scheduler_enabled", lambda: True)
+    monkeypatch.setattr(worker, "ws_ingest_enabled", lambda: False)
+    service = worker.get_service()
+    monkeypatch.setattr(service, "start", lambda: calls.append("start"))
+    monkeypatch.setattr(service, "shutdown", lambda: calls.append("shutdown"))
     with TestClient(main.app) as client:
         assert calls == ["start"]
         assert client.get("/standby").status_code == 200

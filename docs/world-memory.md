@@ -47,7 +47,7 @@ duplicates are suppressed by the same rule.
 - The scheduler runs `salience:{SYMBOL}:1m` jobs for crypto watchlist
   symbols every `interval_seconds`, behind `SALIENCE_ENABLED` (default on;
   `0`/`false`/`no` disables).
-- Backups: `scripts/backup_postgres.sh` nightly via cron (03:10), 14-day
+- Backups: `ops/backup_postgres.sh` nightly via cron (03:10), 14-day
   retention, restore drill documented in the script header. The world's
   memory is the one thing this project cannot re-fetch.
 - First recorded memory: `volume_anomaly ETHUSDT severity 6.43` at

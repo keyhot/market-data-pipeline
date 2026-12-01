@@ -1,7 +1,7 @@
 """Snapshot-and-compare guard for the checkout's data/ tree.
 
 Why it exists (Sprint 19 draft KI "tests write into data/raw"): three API tests
-mocked only the fetcher, so the real handler resolved `storage.naming._DATA_ROOT`
+mocked only the fetcher, so the real handler resolved `ingestion.raw_files._DATA_ROOT`
 to `<checkout>/data`, wrote fake CSV snapshots there, and `save_csv` then pruned
 to five files per prefix -- deleting real snapshots in a checkout that had them.
 Nothing failed, because nothing watched. tests/conftest.py now redirects the data
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-# The checkout's real data directory, where `storage.naming._DATA_ROOT` points in
+# The checkout's real data directory, where `ingestion.raw_files._DATA_ROOT` points in
 # production and where save_csv prunes real snapshots. Nothing in the suite may
 # create, modify or delete anything under it.
 REPO_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -95,7 +95,7 @@ def assert_tree_unchanged(root: Path, before: Snapshot) -> None:
     pytest.fail(
         f"the test session changed the checkout's data tree ({root}):\n"
         f"{shown}{more}\n"
-        "A test reached a path under the real data/ -- storage.naming._DATA_ROOT "
+        "A test reached a path under the real data/ -- ingestion.raw_files._DATA_ROOT "
         "is redirected to a tmp dir for every test in tests/conftest.py, so this "
         "is a module-scoped fixture, a collection-time call, a subprocess, or a "
         "writer that does not use _DATA_ROOT. save_csv also prunes to five files "

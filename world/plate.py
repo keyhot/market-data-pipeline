@@ -39,7 +39,7 @@ rendered `y=520..705`). It stays in the manifest, unreferenced by any `text`
 placement, for the same reason `spare_tubes` and `tube-plinth-*` do: real,
 measured paint a re-anchored trader or a repaint could use later - but
 anyone reaching for it for a NEW placement should re-check it against the
-rig first (`tests/api/test_world_page.py::
+rig first (`tests/api/world_page/test_world_page_trader_fit.py::
 test_the_name_trader_surface_does_not_intersect_the_seated_rig` is the
 check that caught this the first time). `name-trader` later sat on
 `desk-plate-trader`'s sibling `desk-face-trader` - the same desk unit's
@@ -55,11 +55,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.paths import STATIC_DIR
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_MANIFEST_PATH = (
-    Path(__file__).resolve().parents[1] / "api" / "static" / "world-plate-btc-eth.json"
-)
+DEFAULT_MANIFEST_PATH = STATIC_DIR / "world-plate-btc-eth.json"
 
 
 @dataclass(frozen=True)

@@ -538,7 +538,8 @@ import { HAND_OUTLINE } from "./cast.js";
         // split 8 palm / 12 finger (the prong rule, increment 12; the webs sit
         // at y 8), and 16 across. Since Sprint 17 #7 the fingers are the
         // outline's own notches, splayed, not separations cut into a slab.
-        // Measurements beside HAND_ALONG_U in tests/api/test_world_page.py.
+        // Measurements beside HAND_ALONG_U in
+        // tests/api/world_page/test_world_page_trader_arms.py.
         hand: { along: 20, across: 16 },
       };
       for (const side of [-1, 1]) {

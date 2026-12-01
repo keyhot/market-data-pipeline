@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 import httpx
 import pandas as pd
 
-from config.exceptions import (
+from core.errors import (
     BaseAppException,
     DataProviderError,
     UnsupportedEventTypeError,

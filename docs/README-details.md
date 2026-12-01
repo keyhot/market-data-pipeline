@@ -119,7 +119,7 @@ Copy `.env.example` to `.env` first, then:
 
 ```bash
 docker compose up -d --build        # Postgres + API + scheduler/ingester
-./scripts/smoke_test.sh             # boots the stack and verifies it end to end
+./ops/smoke_test.sh                 # boots the stack and verifies it end to end
 ```
 
 The API lands on `http://localhost:8000`. Open `/world` for the room, `/charts` for the
@@ -180,18 +180,22 @@ legible rather than impressive.
 ### The stream
 
 ```bash
-poetry run python scripts/stream_ctl.py build              # scene from SCENE_SPEC, idempotent
-poetry run python scripts/stream_ctl.py configure-output   # RTMP from OBS_STREAM_KEY
-poetry run python scripts/stream_ctl.py start              # records a stream_started event
-poetry run python scripts/stream_watchdog.py               # or the systemd unit
+poetry run python -m stream.obs.control build              # scene from SCENE_SPEC, idempotent
+poetry run python -m stream.obs.control configure-output   # RTMP from OBS_STREAM_KEY
+poetry run python -m stream.obs.control start              # records a stream_started event
+poetry run python -m stream.watchdog                       # or the systemd unit
 ```
 
-Layout constants live in `stream/scene.py`; every source is a browser source, so
+Layout constants live in `stream/obs/scene.py`; every source is a browser source, so
 **the pages are the scene**. `stream/soak_report.py` computes uptime from the recorded
 events. The watchdog, scene spec and soak report are importable modules in `stream/`
-(art tools in `tools/`); `scripts/stream_watchdog.py`, `scripts/soak_report.py`,
-`scripts/measure_chair.py` and `scripts/prepare_plate.py` are thin entry points over them,
-so every command above is unchanged.
+(art tools in `tools/`). Run the soak report as `poetry run python -m stream.soak_report
+--hours 24`, and the art tools as `poetry run python -m tools.measure_chair` and
+`poetry run python -m tools.prepare_plate` (restructure P10 retired the old
+`scripts/soak_report.py`, `scripts/measure_chair.py` and `scripts/prepare_plate.py`
+wrappers). The old `scripts/stream_ctl.py`, `scripts/stream_watchdog.py`, `scripts/music_bed.py`,
+`director/service.py` and `broadcast/service.py` paths are shims that run the same code
+until the systemd units are edited (restructure P3); the commands above are the new forms.
 
 ## Endpoints
 
@@ -310,7 +314,7 @@ contract), [`docs/postgres-schema-spike.md`](postgres-schema-spike.md), and
 `tools/readme_shots.py` starts the real FastAPI app on `127.0.0.1:8765`, replaces every
 storage read with a seeded fake (a random-walk price series and made-up world events),
 and photographs `/world`, `/charts?interval=1m` and `/world?gallery=1` with headless Chrome
-through `scripts/shoot.py`'s DevTools session. It removes `DATABASE_URL` from the
+through `tools/shoot.py`'s DevTools session. It removes `DATABASE_URL` from the
 environment and makes `storage.db.get_pool`, `psycopg.connect` and the pool constructor
 raise before the app is imported, so it cannot reach a database. The scheduler, the Binance
 ingester and CSV snapshots are switched off. The pictures show example data, not market

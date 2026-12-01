@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from api.routers.sse import _world_event_stream
-from storage import postgres_store
+from core.contracts import world_events
 
 client = TestClient(app)
 
@@ -222,7 +222,7 @@ def _emitted_ids(table, polls, after_poll=None):
 
 def test_fake_table_copies_the_real_order_by_with_the_highest_id_below_row_zero():
     assert "ORDER BY occurred_at DESC, id DESC LIMIT %s" in inspect.getsource(
-        postgres_store.get_world_events
+        world_events.get_world_events
     )
     window = _table_with_a_back_dated_row_above_the_newest_one().get_world_events(20)
     assert [event["id"] for event in window][:2] == [6, 7]

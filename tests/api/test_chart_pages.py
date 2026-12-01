@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
-from scheduler.watchlist import TickerJobSpec, Watchlist
+from core.watchlist import TickerJobSpec, Watchlist
 
 client = TestClient(app)
 

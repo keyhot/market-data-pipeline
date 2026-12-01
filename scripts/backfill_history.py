@@ -37,9 +37,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config.logging import init_logging  # noqa: E402
+from core.db.guard import postgres_write_enabled  # noqa: E402
+from core.logging import init_logging  # noqa: E402
 from ingestion.binance_provider import BinanceProvider, _klines_to_frame  # noqa: E402
-from storage.writes import postgres_write_enabled, write_price_bars  # noqa: E402
+from ingestion.repo import write_price_bars  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     init_logging()
 
     if not args.dry_run and not postgres_write_enabled():
-        # storage.writes._write returns silently when writes are off, so a full
+        # core.db.guard._write returns silently when writes are off, so a full
         # backfill would report success having stored nothing.
         logger.error(
             "POSTGRES_WRITE_ENABLED is off — refusing to run a backfill that "

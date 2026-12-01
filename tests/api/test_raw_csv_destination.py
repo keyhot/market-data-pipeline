@@ -2,7 +2,7 @@
 
 Sprint 19 draft KI "tests write into data/raw": test_fetch_ticker_success and the
 two event tests mock only the fetcher, so the real handler writes a CSV (the flag
-defaults on). tests/conftest.py now points storage.naming._DATA_ROOT at a tmp dir
+defaults on). tests/conftest.py now points ingestion.raw_files._DATA_ROOT at a tmp dir
 for every test; these pin that the write lands there, by its real path, and not in
 the checkout's data/.
 """

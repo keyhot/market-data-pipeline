@@ -30,7 +30,7 @@ def _event(event_id, event_type="big_move", severity=6.0, payload=None):
     }
 
 
-# What get_model_accuracy returns (storage/postgres_store.py). The numbers differ from
+# What get_model_accuracy returns (core/contracts/signals.py). The numbers differ from
 # every event fold below, so a result that lands in the wrong field, or replaces one,
 # cannot pass for the fold.
 _ACCURACY = {

@@ -1,6 +1,6 @@
 import pandas as pd
 
-from config.exceptions import (
+from core.errors import (
     BaseAppException,
     InvalidDateError,
     NoDataFoundError,

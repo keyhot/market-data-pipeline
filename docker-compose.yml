@@ -110,10 +110,10 @@ services:
     # freqtrade: `docker compose --profile director up`. Kept out of the default
     # stack because it hard-depends on OBS, which runs on the HOST (not compose)
     # — so it reaches OBS via the docker host gateway and OBS must have its
-    # websocket server enabled. Alternative: run director/service.py directly on
+    # websocket server enabled. Alternative: run `python -m stream.director` directly on
     # the host, the way the Sprint 11 watchdog runs as a systemd user unit.
     profiles: ["director"]
-    command: python director/service.py
+    command: python -m stream.director
     environment:
       DIRECTOR_ENABLED: ${DIRECTOR_ENABLED:-1}
       DIRECTOR_STATE_URL: http://api:8000
@@ -145,7 +145,7 @@ services:
     # Fail-closed: with no YOUTUBE_OAUTH_* it exits 2 and restart brings it back
     # once the secret is present — it never boots half-configured.
     profiles: ["broadcast"]
-    command: python broadcast/service.py
+    command: python -m stream.broadcast
     environment:
       BROADCAST_ENABLED: ${BROADCAST_ENABLED:-1}
       DEPLOY_ROLE: ${DEPLOY_ROLE:-dev}

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from storage.postgres_store import append_world_events, get_world_events
+from core.contracts.world_events import append_world_events, get_world_events
 
 logger = logging.getLogger(__name__)
 

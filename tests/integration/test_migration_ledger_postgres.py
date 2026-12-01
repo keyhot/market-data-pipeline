@@ -28,9 +28,9 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-import storage.db as db
-import storage.migrations as migrations
-from storage.migrations import (
+import core.db.migrations as migrations
+import core.db.pool as db
+from core.db.migrations import (
     check_migration_ledger,
     on_disk_versions,
     read_applied_versions,
@@ -94,7 +94,7 @@ def _warnings(caplog):
 
 class _Records(logging.Handler):
     """Records on the ledger's own logger. Not caplog: importing api.main runs
-    config.logging's dictConfig, which replaces the root handlers — including
+    core.logging's dictConfig, which replaces the root handlers — including
     caplog's — if that import first happens inside the test."""
 
     def __init__(self):
@@ -108,7 +108,9 @@ class _Records(logging.Handler):
 @pytest.fixture
 def ledger_logs():
     handler = _Records()
-    ledger_logger = logging.getLogger("storage.migrations")
+    # The logger object the module looks up, not a name string: a stale name would
+    # collect nothing and let every "no warning" test pass vacuously.
+    ledger_logger = migrations.logger
     previous = ledger_logger.level
     ledger_logger.setLevel(logging.DEBUG)
     ledger_logger.addHandler(handler)

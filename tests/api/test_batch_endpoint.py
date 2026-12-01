@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from api.routers.market import MAX_BATCH_SYMBOLS
-from config.exceptions import NoDataFoundError
+from core.errors import NoDataFoundError
 
 client = TestClient(app)
 

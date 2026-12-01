@@ -47,14 +47,14 @@ def _refuse_mail(*args, **kwargs):
 @pytest.fixture(autouse=True)
 def no_database_outside_integration(request, monkeypatch, tmp_path):
     """KI-083: unsetting DATABASE_URL never made the suite offline, because
-    storage.db falls back to localhost:5432 — on the streaming box, the
+    core.db.pool falls back to localhost:5432 — on the streaming box, the
     production database. Two watchdog tests dispatch a real `tick`'s actions,
     so every full run appended a `stream_dropped renderer_blank` to the
     append-only world log and the live director said "We're dropping frames"
     on air.
 
     So connections are refused where they are made — the pool and the role
-    probe in storage.db — and the pool singleton is cleared, because collecting
+    probe in core.db.pool — and the pool singleton is cleared, because collecting
     tests/integration builds it against the real URL before any fixture runs.
     Callers already degrade on a refused connection: `ping()` reads False,
     event writers spool. The spools move to tmp, because the production
@@ -70,7 +70,7 @@ def no_database_outside_integration(request, monkeypatch, tmp_path):
     monkeypatch.setattr(smtplib, "SMTP_SSL", _refuse_mail)
     if "integration" in request.node.path.parts:
         return
-    import storage.db as db
+    import core.db.pool as db
 
     monkeypatch.setattr(db, "_pool", None)
     monkeypatch.setattr(db, "ConnectionPool", _refuse_database)
@@ -109,7 +109,7 @@ def repo_data_dir_untouched(request):
 
 @pytest.fixture(autouse=True)
 def data_root_in_tmp(monkeypatch, tmp_path):
-    """Every writer that resolves a path through storage.naming (raw_data_path,
+    """Every writer that resolves a path through ingestion.raw_files (raw_data_path,
     raw_event_path, raw_news_path: the ticker, events and news endpoints, the
     scheduler jobs, the news store) writes under a per-test tmp dir, never the
     checkout's data/. csv_write_enabled() still defaults on, so the endpoint
@@ -117,9 +117,9 @@ def data_root_in_tmp(monkeypatch, tmp_path):
     The path functions read the module global at call time, so one patch covers
     all three. Not exempted for tests/integration: nothing there needs the
     checkout's data/ either."""
-    import storage.naming as naming
+    import ingestion.raw_files as raw_files
 
-    monkeypatch.setattr(naming, "_DATA_ROOT", tmp_path / "data")
+    monkeypatch.setattr(raw_files, "_DATA_ROOT", tmp_path / "data")
 
 
 @pytest.fixture(autouse=True)

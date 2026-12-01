@@ -16,7 +16,7 @@ RECENT_LIMIT = 12
 
 # "Degraded" is live-but-impaired: recorded and reacted to, but never downtime.
 # This predicate is THE definition, and it lives here — in the pure fold module
-# — because both folds that need it are pure and `world/stream_events.py` (the
+# — because both folds that need it are pure and `stream/obs/events.py` (the
 # writer, which owns the vocabulary) imports Postgres. Two copies of this rule
 # used to exist, hardcoded as `reason == "dropped_frames"` in this file and in
 # stream/soak_report.py; KI-019 is what happens when two surfaces each carry

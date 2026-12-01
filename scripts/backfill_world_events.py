@@ -7,7 +7,7 @@ world *learned* them rather than *witnessed* them, which the renderer may
 present differently. Nothing is fabricated.
 
 Re-runnable: writes go through append_world_events_backfill, which relies on
-the natural-key unique index from scripts/migrate_012.sql.
+the natural-key unique index from db/migrations/migrate_012.sql.
 
 Usage:
     python scripts/backfill_world_events.py --days 60
@@ -25,10 +25,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config.logging import init_logging  # noqa: E402
+from core.logging import init_logging  # noqa: E402
+from core.watchlist import load_watchlist  # noqa: E402
 from ingestion.binance_provider import BinanceProvider, _klines_to_frame  # noqa: E402
-from scheduler.watchlist import load_watchlist  # noqa: E402
-from storage.postgres_store import append_world_events_backfill  # noqa: E402
+from world.repo import append_world_events_backfill  # noqa: E402
 from world.salience import SalienceConfig, detect_events  # noqa: E402
 
 logger = logging.getLogger(__name__)

@@ -3,13 +3,13 @@
 
 Runs the real FastAPI app and the real pages on a throwaway local port, with
 every storage read replaced by a seeded fake, and photographs them with the
-CDP session from scripts/shoot.py. The numbers in the pictures are synthetic:
+CDP session from tools/shoot.py. The numbers in the pictures are synthetic:
 a seeded random walk and made-up events. Caption them "example data".
 
 Nothing here can reach a database or the network:
 
 * DATABASE_URL is removed from the environment, never set;
-* storage.db.get_pool, ConnectionPool and psycopg.connect are replaced with
+* core.db.pool.get_pool, ConnectionPool and psycopg.connect are replaced with
   functions that raise, before the app is imported;
 * the scheduler, the Binance ingester and CSV snapshots are switched off;
 * the server binds 127.0.0.1:8765, not the stack's port 8000.
@@ -64,7 +64,7 @@ def _refuse_database() -> None:
 
     import psycopg
 
-    import storage.db as db
+    import core.db.pool as db
 
     def refuse(*_args, **_kwargs):
         raise RuntimeError("readme_shots: database access is refused")
@@ -267,7 +267,7 @@ def _to_webp(png: bytes, out: Path) -> Path:
 
 
 def _capture(session, path: str, viewport: tuple[int, int], settle: float) -> bytes:
-    from scripts.shoot import _READY_JS, frame_is_blank
+    from tools.shoot import _READY_JS, frame_is_blank
 
     session.cmd("Page.enable")
     session.cmd(
@@ -308,7 +308,7 @@ def main() -> int:
     import uvicorn
 
     from api.main import app
-    from scripts.shoot import _Session
+    from tools.shoot import _Session
 
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning")

@@ -1,8 +1,8 @@
 """KI-046: does the room actually reach the screen?
 
 Pure functions over a dict the API owns. No FastAPI, no clock, no I/O - the
-same shape as `director.scenes` and `broadcast.policy`, so the whole rule is
-testable without a browser.
+same shape as `stream.director.scenes` and `stream.broadcast.policy`, so the whole
+rule is testable without a browser.
 """
 from __future__ import annotations
 

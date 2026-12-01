@@ -15,14 +15,15 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from storage import postgres_store  # noqa: E402
-from storage.db import ping  # noqa: E402
+from core.contracts import market  # noqa: E402
+from core.db.pool import ping  # noqa: E402
+from ingestion import repo as ingestion_repo  # noqa: E402
 
-# Filename format (storage/naming.py): {SYMBOL}_{kind}_{timestamp}.csv where
+# Filename format (ingestion/raw_files.py): {SYMBOL}_{kind}_{timestamp}.csv where
 # SYMBOL may itself contain underscores (sanitized BRK.B -> BRK_B).
 _TIMESTAMP_PARTS = 2
 
-_EVENT_KINDS = postgres_store.EVENT_TYPES + ("actions",)
+_EVENT_KINDS = ingestion_repo.EVENT_TYPES + ("actions",)
 
 
 _REJECTIONS: dict[Path, str] = {}
@@ -45,8 +46,8 @@ def backfill(data_root: Path) -> dict[str, int]:
                 _reject(path, "no Open/Close columns")
             skipped.append(path)
             continue
-        written["price_bars"] += postgres_store.upsert_price_bars(
-            symbol, postgres_store.BAR_INTERVAL, df
+        written["price_bars"] += ingestion_repo.upsert_price_bars(
+            symbol, market.BAR_INTERVAL, df
         )
 
     for path in _snapshots_oldest_first(data_root / "events"):
@@ -57,7 +58,7 @@ def backfill(data_root: Path) -> dict[str, int]:
                 _reject(path, f"unknown event kind {event_type!r}")
             skipped.append(path)
             continue
-        written["corporate_events"] += postgres_store.upsert_events_snapshot(
+        written["corporate_events"] += ingestion_repo.upsert_events_snapshot(
             symbol, event_type, df
         )
 
@@ -72,7 +73,7 @@ def backfill(data_root: Path) -> dict[str, int]:
             _reject(path, f"unreadable: {type(e).__name__}: {e}")
             skipped.append(path)
             continue
-        written["news_items"] += postgres_store.upsert_news(symbol, df)
+        written["news_items"] += ingestion_repo.upsert_news(symbol, df)
 
     for path in skipped:
         reason = _REJECTIONS.get(path, "not a valid snapshot")

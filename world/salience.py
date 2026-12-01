@@ -143,7 +143,7 @@ def detect_model_events(
 ) -> list[dict]:
     """Salience fed by the model's own track record rather than the market —
     the first rule where the world reacts to the inhabitant, not the price.
-    `accuracy` is storage.postgres_store.get_signal_accuracy output."""
+    `accuracy` is core.contracts.signals.get_signal_accuracy output."""
     from datetime import datetime, timezone
 
     config = config or SalienceConfig()
@@ -181,7 +181,7 @@ KNOWN_EVENT_TYPES = frozenset(
         "streak",
         "signal_resolved",
         "model_losing_streak",
-        # stream lifecycle (Sprint 11) — severities in world/stream_events.py
+        # stream lifecycle (Sprint 11) — severities in stream/obs/events.py
         "stream_started",
         "stream_stopped",
         "stream_dropped",
@@ -190,12 +190,12 @@ KNOWN_EVENT_TYPES = frozenset(
         "trader_opened",
         "trader_closed",
         "trader_milestone",
-        # director actions (Sprint 13) — severities in director/events.py
+        # director actions (Sprint 13) — severities in stream/director/events.py
         "scene_switched",
         "commentary_spoken",
         # YouTube broadcast lifecycle (Sprint 14) — severities in
-        # broadcast/events.py; these are what "the stream was actually public"
-        # is measured from (scripts/soak_report.compute_broadcast_uptime).
+        # stream/broadcast/events.py; these are what "the stream was actually public"
+        # is measured from (stream.soak_report.compute_broadcast_uptime).
         "broadcast_created",
         "broadcast_live",
         "broadcast_ended",
@@ -211,7 +211,7 @@ KNOWN_EVENT_TYPES = frozenset(
 # generating exactly these events on its own while the model stays silent —
 # that was the shape of KI-057 itself, with `stream_dropped`.
 #
-# `storage.postgres_store.world_liveness_times()` excludes exactly this set
+# `core.contracts.health.world_liveness_times()` excludes exactly this set
 # from its "is there recent world news" check. It is a subset of
 # KNOWN_EVENT_TYPES by construction (see the coverage test in
 # tests/unit/test_postgres_store_world_liveness.py, which also pins that the

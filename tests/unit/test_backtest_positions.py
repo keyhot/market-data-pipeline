@@ -1,7 +1,7 @@
 """Position-level trade accounting (KI-001 + KI-040).
 
 These are the pure half of the harness: no LightGBM, no Postgres, no clock —
-the same shape as `world.state.project_state` and `director.scenes.tick`, so
+the same shape as `world.state.project_state` and `stream.director.scenes.tick`, so
 the accounting rules can be pinned in milliseconds instead of behind a 5-minute
 walk-forward.
 

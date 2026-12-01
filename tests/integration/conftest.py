@@ -114,7 +114,7 @@ def integration_database(
     postgres_writes_off_by_default,
     no_database_outside_integration,
 ):
-    from storage import db
+    from core.db import pool as db
 
     if request.node.get_closest_marker("no_database"):
         attempts = db_guard.refuse_all_connections(monkeypatch)
