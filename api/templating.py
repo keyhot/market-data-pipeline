@@ -8,8 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from world import visuals
-from world.state import GENERIC_TIER_CUTS, tier_cuts, tier_of_js
+from world.public import GENERIC_TIER_CUTS, tier_cuts, tier_of_js, visuals
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 

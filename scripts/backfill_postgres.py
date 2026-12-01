@@ -19,7 +19,7 @@ from core.contracts import market  # noqa: E402
 from core.db.pool import ping  # noqa: E402
 from ingestion import repo as ingestion_repo  # noqa: E402
 
-# Filename format (storage/naming.py): {SYMBOL}_{kind}_{timestamp}.csv where
+# Filename format (ingestion/raw_files.py): {SYMBOL}_{kind}_{timestamp}.csv where
 # SYMBOL may itself contain underscores (sanitized BRK.B -> BRK_B).
 _TIMESTAMP_PARTS = 2
 

@@ -273,63 +273,10 @@ PHASES = {f"P{n}" for n in range(3, 12)} | {"permanent"}
 # and the research scripts. V26 = not in the design's V1-V25 table (found by this
 # guard in P0; see the vault note).
 ALLOWLIST: list[tuple[str, str, str, str, str]] = [
-    # V1: api.shared builds SchedulerService at import
-    ("api/shared.py", "scheduler.service", "V1", "P9", ""),
-    # V2: api.main -> scheduler.service.scheduler_enabled
-    ("api/main.py", "scheduler.service", "V2", "P9", ""),
-    # V3: api.main starts the WS ingester
-    ("api/main.py", "ingestion.binance_ws", "V3", "P9", ""),
-    # V5: api market routes fetch through ingestion modules
-    ("api/routers/market.py", "ingestion.event_fetcher", "V5", "P9", ""),
-    ("api/routers/market.py", "ingestion.factory", "V5", "P9", ""),
-    ("api/routers/market.py", "ingestion.fetcher", "V5", "P9", ""),
-    ("api/routers/market.py", "ingestion.news_fetcher", "V5", "P9", ""),
-    # V6: fixed in P8 (api -> core.contracts.*), no row left.
-    # V7: api.routers.ops -> core.db.guard (fixed in P8); api.routers.market
-    # writes through ingestion.repo until ingestion.public exists (P9).
-    ("api/routers/market.py", "ingestion.repo", "V7", "P9", ""),
-    # V8: api market -> storage csv helpers (fix lands with ingestion.public)
-    ("api/routers/market.py", "storage.filesystem", "V8", "P9", ""),
-    ("api/routers/market.py", "storage.naming", "V8", "P9", ""),
-    ("api/routers/market.py", "storage.news_store", "V8", "P9", ""),
-    # V9: api -> 10 world modules
-    ("api/routers/ops.py", "world.liveness", "V9", "P9", ""),
-    ("api/routers/ops.py", "world.renderer_health", "V9", "P9", ""),
-    ("api/routers/world.py", "world.light", "V9", "P9", ""),
-    ("api/routers/world.py", "world.monitors", "V9", "P9", ""),
-    ("api/routers/world.py", "world.plate", "V9", "P9", ""),
-    ("api/routers/world.py", "world.reactions", "V9", "P9", ""),
-    ("api/routers/world.py", "world.salience", "V9", "P9", ""),
-    ("api/routers/world.py", "world.state", "V9", "P9", ""),
-    ("api/routers/world.py", "world.text_layout", "V9", "P9", ""),
-    ("api/routers/world.py", "world.visuals", "V9", "P9", ""),
-    ("api/templating.py", "world.state", "V9", "P9", ""),
-    ("api/templating.py", "world.visuals", "V9", "P9", ""),
-    # V11 and V12: fixed in P8 (broadcast/director events and broadcast.service
-    # -> core.contracts).
-    # V14: ops.alerts.rules -> broadcast.service constant
-    ("ops/alerts/rules.py", "stream.broadcast.service", "V14", "P9", ""),
-    # V16: fixed in P8 (stream.soak_report -> core.contracts.world_events).
-    # V17: stream.soak_report -> world.state
-    ("stream/soak_report.py", "world.state", "V17", "P9", ""),
-    # V18 (ingestion.binance_ws -> ingestion.repo + core.db.guard) and V20 (world,
-    # stream.obs.events -> core.contracts.*): fixed in P8, no row left.
-    # V21: scheduler -> storage / ingestion / world / model.predict
-    ("scheduler/jobs.py", "ingestion.event_fetcher", "V21", "P9", ""),
-    ("scheduler/jobs.py", "ingestion.factory", "V21", "P9", ""),
-    ("scheduler/jobs.py", "ingestion.fetcher", "V21", "P9", ""),
-    ("scheduler/jobs.py", "ingestion.repo", "V21", "P9", ""),
-    ("scheduler/jobs.py", "model.predict", "V21", "P9", ""),
-    # P8 fixed the postgres_store/writes edges (core.contracts, core.db.guard,
-    # scheduler.repo). Writes go through ingestion.repo until ingestion.public (P9);
-    # the csv helpers move to ingestion.raw_files with ingestion.public (P9, not P8).
-    ("scheduler/jobs.py", "storage.filesystem", "V21", "P9", ""),
-    ("scheduler/jobs.py", "storage.naming", "V21", "P9", ""),
-    ("scheduler/jobs.py", "world.events", "V21", "P9", ""),
-    ("scheduler/jobs.py", "world.resolver", "V21", "P9", ""),
-    ("scheduler/jobs.py", "world.trader_events", "V21", "P9", ""),
-    ("scheduler/service.py", "world.salience", "V21", "P9", ""),
-    ("scheduler/service.py", "world.trader_events", "V21", "P9", ""),
+    # V1 V2 V3 V5 V7 V8 V9 V14 V17 V21: fixed in P9 (<group>.public, scheduler.worker,
+    # core.contracts.broadcast_status; storage.{naming,filesystem,news_store} moved to
+    # ingestion.raw_files / ingestion.news_store), no row left. V6 V11 V12 V16 V18
+    # V20: fixed in P8.
     # V22: model + research scripts -> narrow storage shim (variant A, permanent)
     ("model/backtest.py", "storage.postgres_store", "V22", "permanent", "shim"),
     ("model/predict.py", "storage.postgres_store", "V22", "permanent", "shim"),
@@ -400,17 +347,22 @@ ALLOWLIST: list[tuple[str, str, str, str, str]] = [
         "shim",
     ),
     # V26: not in the design table: wrappers and scripts that move, and the two
-    # frozen ingestion paths (design item 7)
-    # Review finding 1 (P0-P6): this row does not clear in P8, backfill_postgres
-    # stays in scripts/. P9: helpers go public in ingestion.public or move into
-    # ops/check_parity.py.
-    ("ops/check_parity.py", "scripts.backfill_postgres", "V26", "P8", ""),
-    ("scripts/backfill_history.py", "ingestion.binance_provider", "V26", "P9", ""),
-    ("scripts/backfill_history.py", "ingestion.repo", "V26", "P9", ""),
-    ("scripts/backfill_postgres.py", "ingestion.repo", "V26", "P9", ""),
-    ("scripts/backfill_world_events.py", "ingestion.binance_provider", "V26", "P9", ""),
-    ("scripts/backfill_world_events.py", "world.repo", "V26", "P9", ""),
-    ("scripts/backfill_world_events.py", "world.salience", "V26", "P9", ""),
+    # frozen ingestion paths (design item 7). Review finding 1 (P0-P6) is fixed in P9:
+    # ops/check_parity.py has its own copy of the three snapshot helpers.
+    # The three backfills keep one row per import: the design gives their moves
+    # (to ingestion/ and world/) no phase, so they clear when the files move; P10.
+    ("scripts/backfill_history.py", "ingestion.binance_provider", "V26", "P10", ""),
+    ("scripts/backfill_history.py", "ingestion.repo", "V26", "P10", ""),
+    ("scripts/backfill_postgres.py", "ingestion.repo", "V26", "P10", ""),
+    (
+        "scripts/backfill_world_events.py",
+        "ingestion.binance_provider",
+        "V26",
+        "P10",
+        "",
+    ),
+    ("scripts/backfill_world_events.py", "world.repo", "V26", "P10", ""),
+    ("scripts/backfill_world_events.py", "world.salience", "V26", "P10", ""),
     (
         "scripts/e17_a0_report.py",
         "ingestion.deribit_dvol",
@@ -679,8 +631,10 @@ def test_rule_f_flags_a_reexport_of_the_runner_side():
         "from . import settings\n": ["settings"],
         "from ingestion.liquidations import store\n": ["store"],
         "import ingestion.liquidations.__main__\n": ["__main__"],
-        legal
-        + "from .recorder import R\nfrom .store import w\n": ["recorder", "store"],
+        legal + "from .recorder import R\nfrom .store import w\n": [
+            "recorder",
+            "store",
+        ],
     }
     for text, expected in mutants.items():
         assert rule_f_offenders(text) == expected, text

@@ -154,7 +154,8 @@ def test_start_survives_unreachable_postgres(monkeypatch):
 def test_lifespan_does_not_start_scheduler_when_disabled(monkeypatch):
     monkeypatch.delenv("SCHEDULER_ENABLED", raising=False)
 
-    from api.main import app, scheduler_service
+    from api.main import app
+    from scheduler.public import worker_status
 
     with TestClient(app):
-        assert scheduler_service.running is False
+        assert worker_status()["running"] is False

@@ -2,13 +2,12 @@
 the routers (#44).
 
 The routes themselves live in `api/routers/` (one module per group); the
-process-wide singletons (`scheduler_service`, `metrics_registry`, `logger`) are in
-`api/shared.py`, imported here so `from api.main import app, scheduler_service`
-and the Dockerfile's `api.main:app` keep working. This module imports the
+process-wide singletons (`metrics_registry`, `logger`) are in `api/shared.py`;
+the scheduler worker is behind `scheduler.public` (P9). The Dockerfile's
+`api.main:app` keeps working. This module imports the
 routers; none of them imports this one.
 """
 
-import asyncio
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -21,16 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from api.metrics import UNMATCHED_ROUTE
 from api.responses import ApiResponse
 from api.routers import charts, market, ops, sse, stored, world
-from api.shared import logger, metrics_registry, scheduler_service
+from api.shared import logger, metrics_registry
 from core.db.migrations import check_migration_ledger
 from core.errors import BaseAppException
-from core.watchlist import load_watchlist
-from ingestion.binance_ws import (
-    BinanceKlineIngester,
-    crypto_watchlist_symbols,
-    ws_ingest_enabled,
-)
-from scheduler.service import scheduler_enabled
+from scheduler.public import start_worker, stop_worker
 
 
 def _run_ledger_check() -> None:
@@ -49,14 +42,7 @@ def _run_ledger_check() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if scheduler_enabled():
-        scheduler_service.start()
-    ws_task: asyncio.Task | None = None
-    if ws_ingest_enabled():
-        symbols = crypto_watchlist_symbols(load_watchlist())
-        if symbols:
-            ingester = BinanceKlineIngester(symbols)
-            ws_task = asyncio.create_task(ingester.run())
+    start_worker()
     # Off the startup path: an unreachable database costs its connect timeout,
     # and the app must not wait for that to start serving. Daemon, so a slow
     # probe cannot hold shutdown either.
@@ -64,13 +50,7 @@ async def lifespan(app: FastAPI):
         target=_run_ledger_check, name="migration-ledger-check", daemon=True
     ).start()
     yield
-    if ws_task is not None:
-        ws_task.cancel()
-        try:
-            await ws_task
-        except asyncio.CancelledError:
-            pass
-    scheduler_service.shutdown()
+    await stop_worker()
 
 
 app = FastAPI(title="Market Data Pipeline API", lifespan=lifespan)

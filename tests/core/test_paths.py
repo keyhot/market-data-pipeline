@@ -59,9 +59,9 @@ def test_the_watchlist_default_is_the_shipped_file():
 
 
 def test_the_raw_data_root_is_the_data_dir():
-    """Loaded fresh: the suite redirects `storage.naming._DATA_ROOT` to a tmp dir."""
+    """Loaded fresh: the suite redirects `raw_files._DATA_ROOT` to a tmp dir."""
     spec = importlib.util.spec_from_file_location(
-        "naming_unpatched", REPO / "storage" / "naming.py"
+        "naming_unpatched", REPO / "ingestion" / "raw_files.py"
     )
     unpatched = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(unpatched)
@@ -92,7 +92,7 @@ SWITCHED = [
     "core/logging.py",
     "core/watchlist.py",
     "core/db/migrations.py",
-    "storage/naming.py",
+    "ingestion/raw_files.py",
     "stream/music/library.py",
     "world/plate.py",
 ]

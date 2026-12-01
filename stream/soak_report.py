@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 # KI-007: `python scripts/soak_report.py` puts scripts/ — not the repo root — on
 # sys.path, so the wrapper in scripts/soak_report.py inserts the root before it
 # imports this module (tests/unit/test_soak_report.py pins that).
-from world.state import is_degraded_stream_event
+from world.public import is_degraded_stream_event
 
 
 def compute_uptime(

@@ -91,7 +91,7 @@ def test_crypto_job_ignores_market_hours_and_uses_crypto_provider(
     assert result["cached"] is False
 
 
-@patch("model.predict.predict")
+@patch("model.public.predict")
 def test_inference_job_writes_signal(mock_predict, monkeypatch):
     mock_predict.return_value = {"direction": "up", "probability": 0.7}
 
@@ -101,7 +101,7 @@ def test_inference_job_writes_signal(mock_predict, monkeypatch):
     mock_predict.assert_called_once_with("BTCUSDT", "1m")
 
 
-@patch("model.predict.predict")
+@patch("model.public.predict")
 def test_inference_job_skips_without_model(mock_predict):
     from model.predict import NoModelArtifact
 
@@ -117,7 +117,7 @@ def test_inference_job_skips_without_model(mock_predict):
                  id="equity_job_skipped_when_market_closed"),
     pytest.param("scheduler.jobs.save_csv", lambda: run_event_job("AAPL", "dividends"),
                  id="event_job_skipped_when_market_closed"),
-    pytest.param("model.predict.predict",
+    pytest.param("model.public.predict",
                  lambda: run_inference_job("AAPL", "1d", market="equity"),
                  id="inference_job_skips_equity_off_hours"),
 ])
@@ -131,14 +131,14 @@ def test_job_skipped_when_market_closed(monkeypatch, target, run):
     mock.assert_not_called()
 
 
-@patch("model.predict.predict", return_value=None)
+@patch("model.public.predict", return_value=None)
 def test_inference_job_skips_on_short_history(mock_predict):
     result = run_inference_job("BTCUSDT", "1m", market="crypto")
 
     assert result["skipped"] == "no_data"
 
 
-@patch("model.predict.predict", return_value={"held": "low_confidence"})
+@patch("model.public.predict", return_value={"held": "low_confidence"})
 def test_inference_job_reports_a_held_call_as_held(mock_predict):
     result = run_inference_job("BTCUSDT", "1m", market="crypto")
 

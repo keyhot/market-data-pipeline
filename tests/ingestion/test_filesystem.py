@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from storage.filesystem import (
+from ingestion.raw_files import (
     CSV_WRITE_ENABLED_ENV,
     RETENTION_COUNT,
     csv_write_enabled,

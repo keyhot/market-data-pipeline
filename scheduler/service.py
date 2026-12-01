@@ -12,8 +12,7 @@ from core.db.guard import postgres_write_enabled
 from core.watchlist import Watchlist, load_watchlist
 from scheduler import jobs
 from scheduler.repo import latest_success_times, record_ingestion_run
-from world.salience import salience_enabled
-from world.trader_events import trader_mirror_enabled
+from world.public import salience_enabled, trader_mirror_enabled
 
 SCHEDULER_ENABLED_ENV = "SCHEDULER_ENABLED"
 

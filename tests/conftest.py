@@ -109,7 +109,7 @@ def repo_data_dir_untouched(request):
 
 @pytest.fixture(autouse=True)
 def data_root_in_tmp(monkeypatch, tmp_path):
-    """Every writer that resolves a path through storage.naming (raw_data_path,
+    """Every writer that resolves a path through ingestion.raw_files (raw_data_path,
     raw_event_path, raw_news_path: the ticker, events and news endpoints, the
     scheduler jobs, the news store) writes under a per-test tmp dir, never the
     checkout's data/. csv_write_enabled() still defaults on, so the endpoint
@@ -117,9 +117,9 @@ def data_root_in_tmp(monkeypatch, tmp_path):
     The path functions read the module global at call time, so one patch covers
     all three. Not exempted for tests/integration: nothing there needs the
     checkout's data/ either."""
-    import storage.naming as naming
+    import ingestion.raw_files as raw_files
 
-    monkeypatch.setattr(naming, "_DATA_ROOT", tmp_path / "data")
+    monkeypatch.setattr(raw_files, "_DATA_ROOT", tmp_path / "data")
 
 
 @pytest.fixture(autouse=True)

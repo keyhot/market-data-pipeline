@@ -17,13 +17,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.contracts import market  # noqa: E402
 from core.db.pool import ping  # noqa: E402
-from scripts.backfill_postgres import (  # noqa: E402
-    _parse_name,
-    _read_csv,
-    _snapshots_oldest_first,
-)
 
 _CLOSE_TOLERANCE = 1e-4
+
+# Snapshot-reading helpers. Review finding 1 (P0-P6): they used to be imported from
+# scripts/backfill_postgres.py, a cross-group import of three private names. Copied
+# here (P9) so ops imports nothing from scripts/ or ingestion; backfill_postgres
+# keeps its own, byte-unchanged. tests/ops/test_check_parity_helpers.py pins the two
+# copies to the same behaviour. `_REJECTIONS` is this copy's own sink (nothing
+# here reads it, as before).
+_TIMESTAMP_PARTS = 2
+
+_REJECTIONS: dict[Path, str] = {}
+
+
+def _reject(path: Path, reason: str) -> None:
+    _REJECTIONS[path] = reason
+
+
+def _snapshots_oldest_first(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return sorted(directory.glob("*.csv"), key=lambda p: p.stem.split("_")[-1])
+
+
+def _parse_name(path: Path) -> tuple[str, str]:
+    parts = path.stem.split("_")
+    symbol = "_".join(parts[:-_TIMESTAMP_PARTS])
+    kind = parts[-_TIMESTAMP_PARTS]
+    return symbol, kind
+
+
+def _read_csv(path: Path) -> pd.DataFrame | None:
+    """Parse a snapshot, or record why it could not be and return None."""
+    try:
+        df = pd.read_csv(path, index_col=0)
+    except Exception as e:
+        _reject(path, f"unreadable: {type(e).__name__}: {e}")
+        return None
+    if df.index.dtype != object:
+        _reject(path, f"index is {df.index.dtype}, not ISO-date strings")
+        return None
+    index = pd.to_datetime(df.index, utc=True, errors="coerce")
+    if index.isna().any():
+        bad = int(index.isna().sum())
+        _reject(path, f"{bad} of {len(index)} timestamps unparseable")
+        return None
+    df.index = index
+    return df
 
 
 def compare_bars(symbol: str, csv_df: pd.DataFrame, stored: list[dict]) -> list[str]:

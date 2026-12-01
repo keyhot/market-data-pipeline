@@ -1,5 +1,5 @@
 from core.enums import EventType, TimeRange
-from storage.naming import raw_data_path, raw_event_path, sanitize_ticker
+from ingestion.raw_files import raw_data_path, raw_event_path, sanitize_ticker
 
 
 def test_sanitize_ticker():

@@ -11,9 +11,6 @@ import re
 from api.metrics import MetricsRegistry
 from core.errors import BaseAppException
 from core.logging import init_logging
-from scheduler.service import SchedulerService
-
-scheduler_service = SchedulerService()
 
 logger = init_logging()
 

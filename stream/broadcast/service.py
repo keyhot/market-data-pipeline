@@ -26,6 +26,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.contracts.broadcast_status import REFUSED_TRANSITION_ALERT_AT
 from stream.broadcast.policy import (
     BroadcastConfig,
     BroadcastState,
@@ -129,11 +130,8 @@ def apply(actions, state: BroadcastState, client, record_event, config, now) -> 
         record_event(events)
 
 
-# ~30 minutes of refusals at the 30 s cadence. YouTube refuses every
-# transition while a fresh broadcast settles, and auto-start — not our call —
-# is what normally takes it live: 51 refusals on 2026-08-18 and on 2026-09-15
-# were both healthy go-lives. The threshold sits above that benign ceiling.
-REFUSED_TRANSITION_ALERT_AT = 60
+# REFUSED_TRANSITION_ALERT_AT lives in core.contracts.broadcast_status (the
+# ops alert reads the same number).
 
 
 def _transition_live(client, state: BroadcastState, broadcast_id: str) -> None:

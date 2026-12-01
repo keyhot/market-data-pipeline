@@ -18,11 +18,21 @@ from core.contracts.signals import get_model_accuracy
 from core.contracts.world_events import get_world_events
 from core.errors import BaseAppException, NoDataFoundError
 from core.watchlist import load_watchlist
-from world import light, monitors, reactions, text_layout, visuals
-from world.plate import glow_chart_overlaps, load_manifest, watchlist_disagreements
-from world.reactions import attach_reactions
-from world.salience import KNOWN_EVENT_TYPES
-from world.state import GENERIC_TIER_CUTS, project_state, tier_cuts
+from world.public import (
+    GENERIC_TIER_CUTS,
+    KNOWN_EVENT_TYPES,
+    attach_reactions,
+    glow_chart_overlaps,
+    light,
+    load_manifest,
+    monitors,
+    project_state,
+    reactions,
+    text_layout,
+    tier_cuts,
+    visuals,
+    watchlist_disagreements,
+)
 
 router = APIRouter()
 

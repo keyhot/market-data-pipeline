@@ -1,0 +1,292 @@
+{
+  "order": {
+    "scheduler=False ws=False": {
+      "events": [
+        "serving",
+        "scheduler.shutdown"
+      ],
+      "ledger_checks": 1
+    },
+    "scheduler=False ws=True": {
+      "events": [
+        [
+          "ingester.init",
+          [
+            "BTCUSDT",
+            "ETHUSDT"
+          ]
+        ],
+        "ingester.run",
+        "serving",
+        "ingester.cancelled",
+        "scheduler.shutdown"
+      ],
+      "ledger_checks": 1
+    },
+    "scheduler=True ws=False": {
+      "events": [
+        "scheduler.start",
+        "serving",
+        "scheduler.shutdown"
+      ],
+      "ledger_checks": 1
+    },
+    "scheduler=True ws=True": {
+      "events": [
+        "scheduler.start",
+        [
+          "ingester.init",
+          [
+            "BTCUSDT",
+            "ETHUSDT"
+          ]
+        ],
+        "ingester.run",
+        "serving",
+        "ingester.cancelled",
+        "scheduler.shutdown"
+      ],
+      "ledger_checks": 1
+    }
+  },
+  "shape": {
+    "scheduler=False": {
+      "health_keys": [
+        "postgres",
+        "renderer",
+        "scheduler",
+        "world",
+        "world_unavailable_reason"
+      ],
+      "health_postgres_down": {
+        "postgres": {
+          "connected": "bool",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "NoneType",
+          "jobs": {},
+          "running": "bool"
+        },
+        "world": "NoneType",
+        "world_unavailable_reason": "str"
+      },
+      "health_postgres_off": {
+        "postgres": {
+          "connected": "NoneType",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "NoneType",
+          "jobs": {},
+          "running": "bool"
+        },
+        "world": "NoneType",
+        "world_unavailable_reason": "str"
+      },
+      "health_postgres_up": {
+        "postgres": {
+          "connected": "bool",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "NoneType",
+          "jobs": {},
+          "running": "bool"
+        },
+        "world": {
+          "event_age_s": "float",
+          "signal_age_s": "float",
+          "stale": "bool"
+        },
+        "world_unavailable_reason": "NoneType"
+      },
+      "metrics_keys": [
+        "postgres_writes",
+        "routes",
+        "scheduler",
+        "total_requests",
+        "uptime_seconds"
+      ],
+      "metrics_scheduler": {
+        "enabled": "bool",
+        "interval_seconds": "NoneType",
+        "jobs": {},
+        "running": "bool"
+      },
+      "scheduler_values_idle": {
+        "enabled": false,
+        "interval_seconds": null,
+        "jobs": [],
+        "running": false
+      }
+    },
+    "scheduler=True": {
+      "health_keys": [
+        "postgres",
+        "renderer",
+        "scheduler",
+        "world",
+        "world_unavailable_reason"
+      ],
+      "health_postgres_down": {
+        "postgres": {
+          "connected": "bool",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "int",
+          "jobs": {
+            "events:AAPL:dividends": {},
+            "inference:BTCUSDT:1m": {},
+            "inference:ETHUSDT:1m": {},
+            "salience:BTCUSDT:1m": {},
+            "salience:ETHUSDT:1m": {},
+            "ticker:AAPL:1d": {},
+            "ticker:BTCUSDT:1d": {},
+            "ticker:ETHUSDT:1d": {},
+            "ticker:GOOG:1d": {},
+            "ticker:MSFT:1d": {},
+            "trader:mirror": {}
+          },
+          "running": "bool"
+        },
+        "world": "NoneType",
+        "world_unavailable_reason": "str"
+      },
+      "health_postgres_off": {
+        "postgres": {
+          "connected": "NoneType",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "int",
+          "jobs": {
+            "events:AAPL:dividends": {},
+            "inference:BTCUSDT:1m": {},
+            "inference:ETHUSDT:1m": {},
+            "salience:BTCUSDT:1m": {},
+            "salience:ETHUSDT:1m": {},
+            "ticker:AAPL:1d": {},
+            "ticker:BTCUSDT:1d": {},
+            "ticker:ETHUSDT:1d": {},
+            "ticker:GOOG:1d": {},
+            "ticker:MSFT:1d": {},
+            "trader:mirror": {}
+          },
+          "running": "bool"
+        },
+        "world": "NoneType",
+        "world_unavailable_reason": "str"
+      },
+      "health_postgres_up": {
+        "postgres": {
+          "connected": "bool",
+          "enabled": "bool"
+        },
+        "renderer": {
+          "detail": "str",
+          "healthy": "bool",
+          "pages": {}
+        },
+        "scheduler": {
+          "enabled": "bool",
+          "interval_seconds": "int",
+          "jobs": {
+            "events:AAPL:dividends": {},
+            "inference:BTCUSDT:1m": {},
+            "inference:ETHUSDT:1m": {},
+            "salience:BTCUSDT:1m": {},
+            "salience:ETHUSDT:1m": {},
+            "ticker:AAPL:1d": {},
+            "ticker:BTCUSDT:1d": {},
+            "ticker:ETHUSDT:1d": {},
+            "ticker:GOOG:1d": {},
+            "ticker:MSFT:1d": {},
+            "trader:mirror": {}
+          },
+          "running": "bool"
+        },
+        "world": {
+          "event_age_s": "float",
+          "signal_age_s": "float",
+          "stale": "bool"
+        },
+        "world_unavailable_reason": "NoneType"
+      },
+      "metrics_keys": [
+        "postgres_writes",
+        "routes",
+        "scheduler",
+        "total_requests",
+        "uptime_seconds"
+      ],
+      "metrics_scheduler": {
+        "enabled": "bool",
+        "interval_seconds": "int",
+        "jobs": {
+          "events:AAPL:dividends": {},
+          "inference:BTCUSDT:1m": {},
+          "inference:ETHUSDT:1m": {},
+          "salience:BTCUSDT:1m": {},
+          "salience:ETHUSDT:1m": {},
+          "ticker:AAPL:1d": {},
+          "ticker:BTCUSDT:1d": {},
+          "ticker:ETHUSDT:1d": {},
+          "ticker:GOOG:1d": {},
+          "ticker:MSFT:1d": {},
+          "trader:mirror": {}
+        },
+        "running": "bool"
+      },
+      "scheduler_values_idle": {
+        "enabled": true,
+        "interval_seconds": 300,
+        "jobs": [
+          "events:AAPL:dividends",
+          "inference:BTCUSDT:1m",
+          "inference:ETHUSDT:1m",
+          "salience:BTCUSDT:1m",
+          "salience:ETHUSDT:1m",
+          "ticker:AAPL:1d",
+          "ticker:BTCUSDT:1d",
+          "ticker:ETHUSDT:1d",
+          "ticker:GOOG:1d",
+          "ticker:MSFT:1d",
+          "trader:mirror"
+        ],
+        "running": true
+      }
+    }
+  }
+}

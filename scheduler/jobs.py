@@ -3,14 +3,20 @@ import logging
 import pandas as pd
 
 from core.contracts.market import get_price_bars
-from ingestion.event_fetcher import fetch_events
-from ingestion.factory import get_crypto_provider, get_default_provider
-from ingestion.fetcher import fetch_ticker
-from ingestion.repo import write_events, write_price_bars
+from ingestion.public import (
+    csv_write_enabled,
+    fetch_events,
+    fetch_ticker,
+    get_crypto_provider,
+    get_default_provider,
+    raw_data_path,
+    raw_event_path,
+    save_csv,
+    write_events,
+    write_price_bars,
+)
 from scheduler.market_hours import is_equity_market_open
-from storage.filesystem import csv_write_enabled, save_csv
-from storage.naming import raw_data_path, raw_event_path
-from world.events import record_salient_events
+from world.public import record_salient_events
 
 logger = logging.getLogger(__name__)
 
@@ -105,8 +111,7 @@ def run_salience_job(symbol: str, interval: str = "1m") -> dict:
 
 def run_resolver_job() -> dict:
     """Resolve signals past their horizon into public win/loss world events."""
-    from world.events import record_model_events
-    from world.resolver import resolve_pending
+    from world.public import record_model_events, resolve_pending
 
     resolutions = resolve_pending()
     model_events = 0
@@ -126,7 +131,7 @@ def run_resolver_job() -> dict:
 
 def run_trader_mirror_job() -> dict:
     """Mirror the freqtrade dry-run sidecar into trader_* world events."""
-    from world.trader_events import record_trader_events
+    from world.public import record_trader_events
 
     events = record_trader_events()
     result = {
@@ -142,7 +147,7 @@ def run_inference_job(
 ) -> dict:
     """Write one model signal for the newest complete bar. Missing artifact
     is a logged skip, never a crash — training is a manual runbook step."""
-    from model.predict import NoModelArtifact, predict
+    from model.public import NoModelArtifact, predict
 
     if market == "equity" and not is_equity_market_open():
         result = {"symbol": symbol, "skipped": "market_closed"}

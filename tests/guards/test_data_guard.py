@@ -136,10 +136,10 @@ def test_assert_tree_unchanged_is_silent_when_nothing_changed(tmp_path):
 
 
 def test_the_guard_watches_the_data_root_production_resolves_to():
-    """Load storage/naming.py fresh, untouched by the redirect: if production's
+    """Load ingestion/raw_files.py fresh, untouched by the redirect: if production's
     root ever moves, the guard would otherwise keep watching an empty path."""
     spec = importlib.util.spec_from_file_location(
-        "naming_unpatched", REPO / "storage" / "naming.py"
+        "naming_unpatched", REPO / "ingestion" / "raw_files.py"
     )
     naming = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(naming)
@@ -148,7 +148,7 @@ def test_the_guard_watches_the_data_root_production_resolves_to():
 
 
 def test_every_raw_path_resolves_under_the_per_test_tmp_dir(tmp_path):
-    from storage.naming import raw_data_path, raw_event_path, raw_news_path
+    from ingestion.raw_files import raw_data_path, raw_event_path, raw_news_path
 
     paths = [
         raw_data_path("AAPL", "1d"),

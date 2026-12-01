@@ -13,7 +13,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from api.responses import ApiResponse
-from api.shared import logger, metrics_registry, scheduler_service
+from api.shared import logger, metrics_registry
 from core.contracts.health import world_liveness_times
 from core.contracts.now_playing import get_now_playing
 from core.db.guard import (
@@ -22,8 +22,8 @@ from core.db.guard import (
     postgres_write_enabled,
     write_metrics,
 )
-from world.liveness import world_liveness
-from world.renderer_health import record_beat, renderer_status
+from scheduler.public import worker_status
+from world.public import record_beat, renderer_status, world_liveness
 
 router = APIRouter()
 
@@ -221,7 +221,7 @@ def health():
         status=200,
         message="API is healthy",
         data={
-            "scheduler": scheduler_service.status(),
+            "scheduler": worker_status(),
             "postgres": postgres,
             # `healthy` here folds EVERY page that posted, including developer
             # tabs, so it is advisory. The watchdog judges one host out of
@@ -239,7 +239,7 @@ def metrics():
         status=200,
         data={
             **metrics_registry.snapshot(),
-            "scheduler": scheduler_service.status(),
+            "scheduler": worker_status(),
             "postgres_writes": write_metrics(),
         },
     )

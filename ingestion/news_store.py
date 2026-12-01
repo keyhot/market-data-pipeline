@@ -2,8 +2,7 @@ from abc import ABC, abstractmethod
 
 import pandas as pd
 
-from storage.filesystem import save_csv
-from storage.naming import raw_news_path
+from ingestion.raw_files import raw_news_path, save_csv
 
 
 class NewsStore(ABC):
