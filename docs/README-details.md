@@ -380,8 +380,11 @@ The pictures show example data, not market data. The two rooms are photographed 
 lab (`tools/room_lab.py`): it serves the real pages from memory, answers their questions with
 made-up scenes run through the real Python code, and holds the page's clock still, so two runs
 give the same picture. The 3D pictures are saved without loss at the size the room is drawn.
-`/charts?interval=1m` and `/world?gallery=1` run on the real FastAPI app on `127.0.0.1:8765`
-with every storage read replaced by a seeded fake. All of it goes through headless Chrome.
+`robot-faces` is the `btc` close-up cut to the robot's head, once per face, with each face's
+name under it; the crop is the same for every tile and each is scaled by a whole number.
+`/charts?interval=1m` runs on the real FastAPI app on `127.0.0.1:8765`
+with every storage read replaced by a seeded fake. (The painted room's design sheet,
+`/world?gallery=1`, is still there to look at, but no longer in the README.) All of it goes through headless Chrome.
 
 The script removes `DATABASE_URL` from the environment and makes `core.db.pool.get_pool`,
 `psycopg.connect` and the pool constructor raise before the app is imported, so it cannot

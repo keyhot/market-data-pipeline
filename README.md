@@ -87,6 +87,12 @@ bottom](docs/images/room-painted.webp)
 
 *Example data. The painted room on the same made-up facts as the first picture.*
 
+![Nine close-ups of the 3D robot's head, three by three, each with its face on the screen and its name underneath: content, happy, focused, thinking, surprised, worried, alarmed, sad and asleep](docs/images/robot-faces.webp)
+
+*Example data. The robot's nine faces, one per tile. The mood comes from recent events in the
+log: happy after a win, worried or alarmed when the market moves hard, sad after a loss,
+asleep when nothing is happening.*
+
 To see the 3D room, open `/world?renderer=three`. To make it the default, set
 `WORLD_RENDERER=three` in `.env` and run `docker compose up -d api`; `pixi` brings the painted
 room back. `WORLD_CLOSEUPS=off` stops the close-ups.
@@ -98,12 +104,6 @@ arrows are wins, red are losses, grey are not resolved yet](docs/images/charts.w
 
 *Example data. The `/charts` page. Each arrow is one model call at the minute it was made.
 Green is a win, red is a loss, grey is still waiting for its 15 minutes to pass.*
-
-![A grid of the painted room's characters in eight moods, from elated to bearish](docs/images/cast.webp)
-
-*Example data. The `/world?gallery=1` page of the painted room, a design sheet. The first two
-rows are the robot and the trader in each mood they can show. The other three rows are older
-designs, kept to compare. The mood comes from recent events in the log.*
 
 ## What's inside
 

@@ -95,3 +95,23 @@ def test_no_picture_is_left_that_no_page_shows():
     assert [n for n in sorted(names) if f"images/{n}" not in shown] == []
     made = {*readme_shots.ROOMS, *(page[0] for page in readme_shots.PAGES)}
     assert {n.removesuffix(".webp") for n in names} == made
+
+
+def test_the_faces_sheet_names_all_nine_and_keeps_whole_pixels():
+    faces = (ROOT / "api/static/world3d/robot_faces.js").read_text()
+    drawn = set(re.findall(r"^  (\w+): \{ ink:", faces, re.M))
+    assert {face for _, face, _ in readme_shots.FACES} == drawn
+    assert len(readme_shots.FACES) == 9
+    assert isinstance(readme_shots.FACE_SCALE, int)
+    shot = Image.new("RGB", (960, 480), (9, 9, 9))
+    shot.putpixel((300, 200), (250, 0, 0))
+    buf = io.BytesIO()
+    shot.resize((1920, 960), Image.NEAREST).save(buf, "PNG")
+    out = readme_shots.faces_sheet([buf.getvalue()] * 9)
+    x0, y0, x1, y1 = readme_shots.FACE_CROP
+    k, g = readme_shots.FACE_SCALE, readme_shots.FACE_GUTTER
+    assert out.width == 3 * (x1 - x0) * k + 4 * g
+    px, py = g + (300 - x0) * k, g + (200 - y0) * k
+    for dx in range(k):
+        for dy in range(k):
+            assert out.getpixel((px + dx, py + dy)) == (250, 0, 0)

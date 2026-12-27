@@ -5,7 +5,7 @@
     room-3d-day  the same room in four moments, on one sheet
     room-painted the painted room (PixiJS), today's default, on the same facts
     charts       /charts
-    cast         /world?gallery=1
+    robot-faces  the robot's nine faces, close up, on one sheet
 
 The rooms are photographed with the room lab (tools/room_lab.py): its server,
 its fixed clock, and scenes of its kind (`SCENES` here), so two runs give the
@@ -56,7 +56,6 @@ SIGNAL_P_MIN = 0.52
 # name, path, viewport, seconds to wait after the page reports it has drawn
 PAGES = [
     ("charts", "/charts?interval=1m", (1280, 800), 3.0),
-    ("cast", "/world?gallery=1", (1920, 960), 5.0),
 ]
 WIDTH = 1280
 WEBP_QUALITY = 80
@@ -224,7 +223,7 @@ MOMENTS = [
     ("readme-drop", 7.0, "storm:0.9:0.7", None, 5, False),
     ("readme-judged", 21.5, "clear:0.3:0", JUDGED, 24, True),
 ]
-ROOMS = ("room-3d", "room-3d-day", "room-painted")
+ROOMS = ("room-3d", "room-3d-day", "room-painted", "robot-faces")
 
 
 def _moment(
@@ -266,6 +265,110 @@ def sheet(pngs: list[bytes], gutter: int = 8):
     return out
 
 
+# the robot's nine faces: (name on the sheet, face, a mood that wears it). The moods are
+# the page's own (FACE_OF in robot_faces.js); the name is what a newcomer would say.
+FACES = [
+    ("content", "content", "calm"),
+    ("happy", "happy", "elated"),
+    ("focused", "focused", "focused"),
+    ("thinking", "thinking", "weighing"),
+    ("surprised", "surprised", "surprised"),
+    ("worried", "worried", "anxious"),
+    ("alarmed", "alarmed", "alarmed"),
+    ("sad", "sad", "dejected"),
+    ("asleep", "asleep", "idle"),
+]
+# the head and shoulders in the `btc` close-up, in the 960x480 the room is drawn at
+FACE_CROP = (237, 146, 432, 290)
+# the slumped head leaves a strip of the log panel's text at the left;
+# slide its crop past it
+FACE_SHIFT = {"sad": 6}
+FACE_SCALE = 2
+FACE_GUTTER = 8
+LABEL_H = 34
+# Holds the cut on the close-up and the robot on its feet, arms down, so no hand is in
+# front of the glass; the trader and the live feed stand still.
+_FREEZE_JS = """(()=>{const w=window.__world3d,p=w.picture(),c=w.cuts(),t=w.trader();
+const l=w.live(),r=w.robot();
+t.tick=()=>{};l.tick=()=>{};l.feel=()=>{};let cur='wide';const T=window.__T={view:'wide'};
+Object.defineProperty(c,'view',{get:()=>cur});
+c.tick=()=>{if(cur!==T.view){if(cur!=='wide')cur='wide';
+else{p.cue(T.view,[]);if(p.canCut(T.view))cur=T.view;}}return cur;};
+T.go=(o)=>{if(o.view)T.view=o.view;if(o.pose)p.show('trader',o.pose);
+ if(o.mood)r.mood(o.mood);if(o.hold)r.hold(o.hold);return 'ok';};return 1;})()"""
+
+
+def _face_shots(lab) -> list[bytes]:
+    """One picture of the `btc` close-up per face, same room, same light, same crop."""
+    import json
+
+    from tools import room_lab
+
+    scene, hour, weather = "readme-usual", 13.0, "clear:0.2:0.1"
+    lab.server.script, lab.server.hour = None, hour
+    lab.server.weather = room_lab.parse_weather(weather)
+    stops = [480] + [600 + 90 * i for i in range(len(FACES))]
+    lab.load(
+        room_lab.room_path("three") + "&closeups=on",
+        freeze=True,
+        scene=scene,
+        stops=stops,
+    )
+    shots = []
+    for i in range(len(stops)):
+        if not lab.wait(f"window.__lab && window.__lab.stopped === {i}", 120):
+            raise RuntimeError(f"the room never reached stop {i}")
+        time.sleep(0.15)
+        if i == 0:
+            lab.eval(_FREEZE_JS)
+        else:
+            shots.append(lab.shot())
+            shown = lab.eval(
+                "JSON.stringify([window.__T.view, window.__world3d.robot().face])"
+            )
+            if json.loads(shown) != ["btc", FACES[i - 1][2]]:
+                name = FACES[i - 1][0]
+                raise SystemExit(f"REFUSED: {name} was not on screen: {shown}")
+        if i < len(FACES):
+            _name, _face, mood = FACES[i]
+            go = {"mood": mood, "hold": "stand"}
+            if i == 0:
+                go |= {"view": "btc", "pose": "watching"}
+            lab.eval("window.__T.go(%s)" % json.dumps(go))
+        lab.eval("window.__lab.resume(), true")
+    return shots
+
+
+def faces_sheet(pngs: list[bytes]):
+    """The nine close-ups, three by three, a name under each. Every picture is cut from
+    the 960x480 the room is drawn at and scaled by a whole number."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    x0, y0, x1, y1 = FACE_CROP
+    w, h = (x1 - x0) * FACE_SCALE, (y1 - y0) * FACE_SCALE
+    font = ImageFont.load_default(size=22)
+    out = Image.new(
+        "RGB",
+        (3 * w + 4 * FACE_GUTTER, 3 * (h + LABEL_H) + 4 * FACE_GUTTER),
+        (10, 12, 18),
+    )
+    draw = ImageDraw.Draw(out)
+    for i, png in enumerate(pngs):
+        dx = FACE_SHIFT.get(FACES[i][0], 0)
+        tile = (
+            Image.open(io.BytesIO(png))
+            .convert("RGB")
+            .resize((960, 480), Image.NEAREST)
+            .crop((x0 + dx, y0, x1 + dx, y1))
+            .resize((w, h), Image.NEAREST)
+        )
+        x = FACE_GUTTER + i % 3 * (w + FACE_GUTTER)
+        y = FACE_GUTTER + i // 3 * (h + LABEL_H + FACE_GUTTER)
+        out.paste(tile, (x, y))
+        draw.text((x + 6, y + h + 5), FACES[i][0], fill=(235, 238, 245), font=font)
+    return out
+
+
 def _take_rooms(names, out: Path) -> None:
     from PIL import Image
 
@@ -278,7 +381,9 @@ def _take_rooms(names, out: Path) -> None:
                 png = _moment(lab, "pixi", *WIDE)
                 _report(_to_webp(png, out / f"{name}.webp"))
                 continue
-            if name == "room-3d":
+            if name == "robot-faces":
+                img = faces_sheet(_face_shots(lab))
+            elif name == "room-3d":
                 img = Image.open(io.BytesIO(_moment(lab, "three", *WIDE))).convert(
                     "RGB"
                 )
