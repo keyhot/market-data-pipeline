@@ -39,28 +39,33 @@ def drawn(rows: str) -> list:
                                 for x, ink in enumerate(line) if ink == "#"]]
 
 
-out = {}
-for name, f in FONTS.items():
-    raw = gzip.open(SRC / f"{f}-ISO8859-1.pcf.gz").read()
-    if b"ublic domain" not in raw:
-        raise SystemExit(f"{f}: not public domain")
-    pcf = PcfFontFile.PcfFontFile(io.BytesIO(raw))
-    glyphs = {}
-    for c in range(32, 127):
-        g = pcf.glyph[c]
-        if not g:
-            continue
-        (adv, _), (left, top, _, _), _, im = g
-        px = im.convert("L").load()
-        glyphs[chr(c)] = [adv, [[left + x, top + y] for y in range(im.height)
-                                for x in range(im.width) if px[x, y]]]
-    glyphs |= {c: drawn(rows) for c, rows in OWN.get(name, {}).items()}
-    cap = min(y for x, y in glyphs["H"][1])
-    out[name] = {"adv": glyphs["H"][0], "cap": -cap, "g": glyphs}
-    print(name, f, "adv", glyphs["H"][0], "cap", -cap)
-OUT.write_text(
-    "// /world in three.js: the letters, as lists of pixels. X11 misc-fixed, "
-    "public domain\n"
-    "// (FONT-LICENSE.txt); some letters of \"tiny\" are our own. Made by\n"
-    "// tools/make_font.py; not to be edited by hand.\n"
-    "export const FONTS = " + json.dumps(out, separators=(",", ":")) + ";\n")
+def main() -> None:
+    out = {}
+    for name, f in FONTS.items():
+        raw = gzip.open(SRC / f"{f}-ISO8859-1.pcf.gz").read()
+        if b"ublic domain" not in raw:
+            raise SystemExit(f"{f}: not public domain")
+        pcf = PcfFontFile.PcfFontFile(io.BytesIO(raw))
+        glyphs = {}
+        for c in range(32, 127):
+            g = pcf.glyph[c]
+            if not g:
+                continue
+            (adv, _), (left, top, _, _), _, im = g
+            px = im.convert("L").load()
+            glyphs[chr(c)] = [adv, [[left + x, top + y] for y in range(im.height)
+                                    for x in range(im.width) if px[x, y]]]
+        glyphs |= {c: drawn(rows) for c, rows in OWN.get(name, {}).items()}
+        cap = min(y for x, y in glyphs["H"][1])
+        out[name] = {"adv": glyphs["H"][0], "cap": -cap, "g": glyphs}
+        print(name, f, "adv", glyphs["H"][0], "cap", -cap)
+    OUT.write_text(
+        "// /world in three.js: the letters, as lists of pixels. X11 misc-fixed, "
+        "public domain\n"
+        "// (FONT-LICENSE.txt); some letters of \"tiny\" are our own. Made by\n"
+        "// tools/make_font.py; not to be edited by hand.\n"
+        "export const FONTS = " + json.dumps(out, separators=(",", ":")) + ";\n")
+
+
+if __name__ == "__main__":
+    main()
