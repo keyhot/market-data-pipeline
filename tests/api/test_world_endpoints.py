@@ -136,6 +136,65 @@ def test_world_stream_emits_only_new_events():
     assert emitted["id"] == 6
 
 
+def _streamed(*events, room=True):
+    """What the stream sends for these events, oldest first, after connecting."""
+    feeds = [[_event(1)], [*reversed(events), _event(1)]]
+
+    async def collect():
+        stream = _world_event_stream(poll_seconds=0.001, room=room)
+        chunks = []
+        while sum(c.startswith("data: ") for c in chunks) < len(events):
+            chunks.append(await anext(stream))
+        await stream.aclose()
+        return chunks
+
+    with patch(
+        "api.routers.sse.get_world_events",
+        side_effect=lambda limit: feeds.pop(0) if len(feeds) > 1 else feeds[0],
+    ):
+        chunks = asyncio.run(collect())
+    return [json.loads(c[len("data: ") :]) for c in chunks if c.startswith("data: ")]
+
+
+def test_world_stream_adds_the_rooms_words_and_leaves_the_rest_alone():
+    """S24 T33: an ADDED key; the Pixi room and the overlays never read it."""
+    verdict = {
+        **_event(6, "signal_resolved"),
+        "payload": {"direction": "up", "outcome": "loss", "realized_return": -0.002},
+    }
+    trade = {
+        **_event(7, "trader_closed"),
+        "payload": {"swing_pct": -0.5, "profit_pct": 1.0},
+    }
+    void = {
+        **_event(8, "signal_resolved"),
+        "payload": {"direction": "up", "outcome": "void"},
+    }
+    sent = [verdict, trade, void, _event(9)]
+    got = _streamed(*sent)
+    assert got[0]["room"]["verdict"]["value"] == "Robot was wrong"
+    assert got[1]["room"]["reaction"] == {"mood": "dejected", "animation": "slump"}
+    assert "room" not in got[2] and "room" not in got[3]
+    assert [{k: v for k, v in one.items() if k != "room"} for one in got] == sent
+    # Who did not ask gets what was stored, and nothing is worded for him.
+    with patch("api.routers.sse.stage_event") as words:
+        assert _streamed(*sent, room=False) == sent
+    assert not words.called
+
+
+def test_the_stream_is_worded_only_for_who_asks_for_the_room():
+    for query, room in (("", False), ("?room=1", True)):
+        with patch("api.routers.sse._world_event_stream",
+                   return_value=iter(())) as stream:
+            assert client.get("/stream/world/events" + query).status_code == 200
+        assert stream.call_args.args[1:] == (room,), query
+
+
+def test_world_stream_sends_an_event_it_cannot_word():
+    with patch("api.routers.sse.stage_event", side_effect=RuntimeError("no words")):
+        assert _streamed(_event(6)) == [_event(6)]
+
+
 def test_world_stream_survives_db_errors():
     async def first_chunk():
         stream = _world_event_stream(poll_seconds=0.01)

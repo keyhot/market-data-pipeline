@@ -100,3 +100,33 @@ def test_moods_covers_every_mood_the_registry_can_emit():
             emitted.add(reaction_for(event_type, 1, payload)["mood"])
     emitted.add(reaction_for("some_future_rule", 0)["mood"])
     assert emitted <= MOODS, f"moods with no entry: {emitted - MOODS}"
+
+
+# --- KI-123: a closed trade, in the 3D room only ---
+
+
+def test_a_closed_trade_is_read_from_what_it_did_not_from_the_running_total():
+    from world.reactions import trade_reaction
+
+    won = trade_reaction({"swing_pct": 0.4, "profit_pct": -3.0})
+    lost = trade_reaction({"swing_pct": -0.4, "profit_pct": 3.0})
+    assert won == {"mood": "proud", "animation": "cheer"}
+    assert lost == {"mood": "dejected", "animation": "slump"}
+    for unknown in (
+        {},
+        None,
+        {"profit_pct": 3.0},
+        {"swing_pct": 0},
+        {"swing_pct": None},
+        {"swing_pct": True},
+        {"swing_pct": "1"},
+        {"swing_pct": float("nan")},
+    ):
+        assert trade_reaction(unknown) is None, unknown
+
+
+def test_the_registry_the_pixi_room_reads_keeps_one_reaction_for_every_trade():
+    want = {"mood": "weighing", "animation": "turn"}
+    for payload in ({}, {"swing_pct": 1.0}, {"swing_pct": -1.0}, {"outcome": "loss"}):
+        got = reaction_for("trader_closed", 1, payload)
+        assert {key: got[key] for key in want} == want

@@ -84,7 +84,10 @@ def test_no_top_level_name_is_defined_in_two_new_modules():
         for name in _top_level_names(path):
             assert name not in seen, f"{name} is in {seen[name]} and {path}"
             seen[name] = path
-    assert len(seen) == 56  # the 56 old top-level names of the two files
+    # the 56 old top-level names of the two files, plus `get_open_calls`
+    # (Sprint 24 T28: the room's open-call read, in the signals contract)
+    # and `get_judged_calls` (R2: the grid on its record screen)
+    assert len(seen) == 58
 
 
 def test_one_writer_tables_keep_their_writes_in_their_repo():

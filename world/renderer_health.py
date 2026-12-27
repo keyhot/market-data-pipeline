@@ -15,11 +15,17 @@ PRUNE_AFTER = 600.0       # a page gone this long is gone, not failing
 
 
 def record_beat(
-    store: BeatStore, host: str, page: str, frames: int, now: float
+    store: BeatStore,
+    host: str,
+    page: str,
+    frames: int,
+    now: float,
+    renderer: str = "pixi",
 ) -> None:
     previous = store.get(host)
     store[host] = {
         "page": page,
+        "renderer": renderer,
         "frames": int(frames),
         "at": float(now),
         "previous_frames": previous["frames"] if previous else None,
@@ -38,6 +44,7 @@ def _judge(beat: dict, now: float, stale_after: float) -> dict:
         frozen = span >= FROZEN_AFTER and beat["frames"] == beat["previous_frames"]
     return {
         "page": beat["page"],
+        "renderer": beat["renderer"],
         "frames": beat["frames"],
         "age_seconds": age,
         "frozen": frozen,

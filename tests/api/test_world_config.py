@@ -154,9 +154,13 @@ def test_the_page_parses_the_block_once_and_no_old_token_is_left():
     )
     assert len(re.findall(r"\bconst WORLD_CONFIG\b", source)) == 1
     tokens = set(re.findall(r"__[A-Z_]+__", source))
-    assert tokens == {"__THEME_VARS__", "__WORLD_CONFIG__"}, (
-        "the template grew (or kept) a text placeholder; the only two allowed "
-        f"are the CSS theme block and the config block's own slot: {sorted(tokens)}"
+    # S24 T3 added __RENDERER_SCRIPTS__: the one slot for the renderer's
+    # script tags (Pixi's, or the three.js import map and module). It carries
+    # fixed text chosen on the server, never data.
+    assert tokens == {"__THEME_VARS__", "__WORLD_CONFIG__", "__RENDERER_SCRIPTS__"}, (
+        "the template grew (or kept) a text placeholder; the only three allowed "
+        "are the CSS theme block, the config block's own slot and the renderer "
+        f"script slot: {sorted(tokens)}"
     )
     body = world_page_source(page=client.get("/world").text)
     assert not re.search(r"__[A-Z_]+__", body), "a placeholder reached the served page"

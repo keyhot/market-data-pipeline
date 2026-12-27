@@ -8,6 +8,7 @@ import { WORLD_CONFIG, PLATE } from "./config.js";
 import { CELL, snap } from "./tiers.js";
 import { layers } from "./boot.js";
 import { plateReady } from "./room.js";
+import { barsThatFit, isDrawable, staleAlpha, candleLayout } from "./rules.js";
 
     // --- M2: live candles in the painted monitors -------------------------
     // The plate paints two central monitors as flat dark glass. The rules for
@@ -18,26 +19,6 @@ import { plateReady } from "./room.js";
     // injecting only the numbers was the half-fix that let KI-019 happen (the
     // tier-cuts block above is the same lesson applied to tiers), so the
     // three functions that read them are below, and read NOTHING else.
-    const MONITOR_RULES = WORLD_CONFIG.monitor_rules;
-    // The rule-reading functions themselves - barsThatFit, isDrawable and
-    // staleAlpha. `test_monitors.py` runs these three, as served, in node and
-    // compares every answer with world/monitors.py, so the page and the server
-    // cannot drift on how many candles fit or when a screen is too old to be
-    // believed. `barsThatFit` and `isDrawable` work at the rules' own cell
-    // (the cast's 4px grid), not at the page's `CELL`.
-    function barsThatFit(widthPx) {
-      const usable = widthPx - 2 * MONITOR_RULES.pad_cells * MONITOR_RULES.cell;
-      const pitch = (MONITOR_RULES.body_cells + MONITOR_RULES.gap_cells) * MONITOR_RULES.cell;
-      return Math.max(0, Math.floor(usable / pitch));
-    }
-    function isDrawable(rect) {
-      return rect.w >= MONITOR_RULES.min_width && rect.h >= MONITOR_RULES.min_height
-        && barsThatFit(rect.w) >= MONITOR_RULES.min_bars;
-    }
-    function staleAlpha(ageSeconds) {
-      return ageSeconds > MONITOR_RULES.stale_after_seconds ? MONITOR_RULES.stale_alpha : 1;
-    }
-
     // One Graphics per painted screen, created ONCE — on the plate-success
     // path, right after buildGlows() — and only cleared/redrawn per
     // poll. Rebuilding Graphics every tick or every poll is exactly what B2
@@ -84,35 +65,14 @@ import { plateReady } from "./room.js";
       // page must not re-derive them. A screen too small for a legible
       // candle stays dark glass: the plate's painted state is the honest
       // rendering of "nothing to say here".
-      const fits = barsThatFit(screen.w);
-      if (!isDrawable(screen)) return;
-      if (!bars || !bars.length) return;
-
-      const shown = bars.slice(-fits);
-      const highs = shown.map((b) => b.high), lows = shown.map((b) => b.low);
-      const top = Math.max(...highs), bottom = Math.min(...lows);
-      const span = top - bottom;
-      if (!(span > 0)) return;      // a flat span would divide by zero and draw a lie
-
-      const newest = Date.parse(shown[shown.length - 1].timestamp);
-      const ageSeconds = (Date.now() - newest) / 1000;
-      g.alpha = staleAlpha(ageSeconds);   // the rule's own numbers, from the config - see above
-
-      const pad = MONITOR_RULES.pad_cells * CELL;
-      const pitch = (MONITOR_RULES.body_cells + MONITOR_RULES.gap_cells) * CELL;
-      const plotH = screen.h - 2 * pad;
-      const yOf = (price) => snap(screen.y + pad + (top - price) / span * plotH);
-
-      shown.forEach((bar, i) => {
-        const x = snap(screen.x + pad + i * pitch);
-        const up = bar.close >= bar.open;
-        const clr = up ? 0x26a69a : 0xef5350;
-        const bodyTop = yOf(Math.max(bar.open, bar.close));
-        const bodyBottom = yOf(Math.min(bar.open, bar.close));
-        g.rect(x + CELL, yOf(bar.high), CELL, yOf(bar.low) - yOf(bar.high)).fill(clr);
-        g.rect(x, bodyTop, MONITOR_RULES.body_cells * CELL,
-               Math.max(CELL, bodyBottom - bodyTop)).fill(clr);
-      });
+      // The arithmetic is shared with the 3D room (rules.js candleLayout).
+      if (!isDrawable(screen)) return;   // too small to read: stays dark glass
+      const layout = candleLayout(screen, bars, Date.now(), CELL, snap);
+      if (!layout.drawn) return;
+      g.alpha = layout.alpha;   // the rule's own numbers, from the config - see above
+      for (const r of layout.rects) {
+        g.rect(r.x, r.y, r.w, r.h).fill(r.up ? 0x26a69a : 0xef5350);
+      }
     }
 
     // Polling, not SSE (KI-013): subscribe() below already spends one of
@@ -128,7 +88,7 @@ import { plateReady } from "./room.js";
         if (screen.role !== "chart" || !screen.symbol) continue;
         try {
           const res = await fetch(`/bars/${screen.symbol}?interval=1m&limit=120`);
-          if (!res.ok) { drawCandles(screen, []); continue; }
+          if (!res.ok) { await res.text(); drawCandles(screen, []); continue; }
           const body = await res.json();
           drawCandles(screen, (body.data && body.data.bars) || []);
         } catch (err) {

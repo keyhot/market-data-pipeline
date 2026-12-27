@@ -530,7 +530,8 @@
       "resolved_dependencies": [],
       "path_params": [],
       "query_params": [
-        "poll_seconds"
+        "poll_seconds",
+        "room"
       ],
       "header_params": [],
       "cookie_params": [],
@@ -616,7 +617,11 @@
       "route_dependencies": [],
       "resolved_dependencies": [],
       "path_params": [],
-      "query_params": [],
+      "query_params": [
+        "closeups",
+        "renderer",
+        "renderer_fallback"
+      ],
       "header_params": [],
       "cookie_params": [],
       "body_params": [],
@@ -702,7 +707,8 @@
       "resolved_dependencies": [],
       "path_params": [],
       "query_params": [
-        "limit"
+        "limit",
+        "room"
       ],
       "header_params": [],
       "cookie_params": [],

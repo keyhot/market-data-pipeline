@@ -65,6 +65,15 @@
           "page": {
             "title": "Page",
             "type": "string"
+          },
+          "renderer": {
+            "default": "pixi",
+            "enum": [
+              "pixi",
+              "three"
+            ],
+            "title": "Renderer",
+            "type": "string"
           }
         },
         "required": [
@@ -824,7 +833,7 @@
     },
     "/stream/world/events": {
       "get": {
-        "description": "SSE: emits world events stored after the client connected.",
+        "description": "SSE: emits world events stored after the client connected. `?room=1` puts the\n3D room's words on them; everybody else gets them as they were stored.",
         "operationId": "stream_world_events_stream_world_events_get",
         "parameters": [
           {
@@ -837,6 +846,16 @@
               "minimum": 0.5,
               "title": "Poll Seconds",
               "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Room",
+              "type": "boolean"
             }
           }
         ],
@@ -959,8 +978,58 @@
     },
     "/world": {
       "get": {
-        "description": "The Living World room \u2014 a Browser Source for the world-focus scene.",
+        "description": "The Living World room \u2014 a Browser Source for the world-focus scene.\n\n`?renderer=pixi|three` (then `WORLD_RENDERER`, then pixi) picks the\nrenderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D\nroom cuts to close-ups.\nNo value is ever echoed into the page: each is mapped to a name from a closed\nset. `renderer_fallback` is only logged.",
         "operationId": "world_page_world_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "renderer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Renderer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "renderer_fallback",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Renderer Fallback"
+            }
+          },
+          {
+            "in": "query",
+            "name": "closeups",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Closeups"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -971,6 +1040,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "World Page"
@@ -1105,7 +1184,7 @@
     },
     "/world/state": {
       "get": {
-        "description": "The world_events log folded into what the room currently shows.\nThe renderer computes nothing \u2014 it draws this.",
+        "description": "The world_events log folded into what the room currently shows.\nThe renderer computes nothing \u2014 it draws this.\n\n`?room=1` adds the 3D room's block. Only that page asks for it: its reads\nand the fear index would otherwise be paid for by the Pixi room, which draws none\nof it (S24 T25).",
         "operationId": "world_state_world_state_get",
         "parameters": [
           {
@@ -1118,6 +1197,16 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Room",
+              "type": "boolean"
             }
           }
         ],

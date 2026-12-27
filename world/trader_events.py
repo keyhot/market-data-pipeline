@@ -67,6 +67,14 @@ def _event(event_type: str, severity: float, payload: dict) -> dict:
     }
 
 
+def _began_at(trade: dict) -> dict:
+    """The price a trade began at, freqtrade's own `open_rate` (R2). Nothing for a
+    short: the room would tell its gain the wrong way round."""
+    rate = trade.get("open_rate")
+    good = isinstance(rate, (int, float)) and rate > 0 and not trade.get("is_short")
+    return {"open_rate": float(rate)} if good else {}
+
+
 def diff_trader_state(previous: dict, current: dict) -> list[dict]:
     """Pure diff between the last observation and the current one.
 
@@ -86,6 +94,7 @@ def diff_trader_state(previous: dict, current: dict) -> list[dict]:
                 "trade_id": trade_id,
                 "pair": trade.get("pair"),
                 "baseline": True,
+                **_began_at(trade),
             })
             for trade_id, trade in sorted(now_open.items())
         ]
@@ -97,7 +106,7 @@ def diff_trader_state(previous: dict, current: dict) -> list[dict]:
     for trade_id in sorted(set(now_open) - was_open):
         trade = now_open[trade_id]
         events.append(_event("trader_opened", 1.0, {
-            "trade_id": trade_id, "pair": trade.get("pair"),
+            "trade_id": trade_id, "pair": trade.get("pair"), **_began_at(trade),
         }))
 
     closed_before = float(previous.get("profit_closed_percent") or 0.0)
@@ -124,6 +133,41 @@ def diff_trader_state(previous: dict, current: dict) -> list[dict]:
     return events
 
 
+def _trader_rows() -> list[dict]:
+    """The trader's own events, newest first. Raises when the log cannot be read."""
+    rows: list[dict] = []
+    for event_type in sorted(TRADER_EVENT_TYPES):
+        rows.extend(get_world_events(limit=200, event_type=event_type))
+    rows.sort(key=lambda r: (r["occurred_at"], r.get("id") or 0), reverse=True)
+    return rows
+
+
+def book_of(rows: list[dict]) -> dict:
+    """The trader's open trades and total profit, from his events, newest first:
+    ``{seen, open: [{pair, open_rate, since, baseline}], profit_pct}``, the newest trade
+    first. `seen` is False when he has never been heard of, and `profit_pct` None until
+    a trade was closed: neither is a zero. `/world/state`'s own fold cannot tell these,
+    it sees only the last few hundred events of everybody."""
+    trades: dict = {}
+    profit = None
+    for row in reversed(rows):
+        payload = row.get("payload") or {}
+        if row["event_type"] == "trader_opened":
+            trades[payload.get("trade_id")] = {
+                "pair": payload.get("pair"), "open_rate": payload.get("open_rate"),
+                "since": row["occurred_at"], "baseline": bool(payload.get("baseline"))}
+        else:
+            if row["event_type"] == "trader_closed":
+                trades.pop(payload.get("trade_id"), None)
+            profit = payload.get("profit_pct", profit)
+    return {"seen": bool(rows), "open": [*trades.values()][::-1], "profit_pct": profit}
+
+
+def trader_book() -> dict:
+    """`book_of` the stored events: three small reads, for the 3D room only (R2)."""
+    return book_of(_trader_rows())
+
+
 def _load_previous() -> dict:
     """Reconstruct the last-seen state from the world's own memory rather than
     a state file — the log is already the durable record.
@@ -133,7 +177,6 @@ def _load_previous() -> dict:
     `get_world_events(limit=200)` would return nothing but market events,
     silently reconstructing an empty state and re-emitting every open trade.
     """
-    rows: list[dict] = []
     # Deliberately unguarded. A read failure used to `return {}`, which is
     # byte-for-byte the state a genuine cold start produces — so one Postgres
     # blip made every open trade look newly opened and re-emitted the lot into
@@ -141,9 +184,7 @@ def _load_previous() -> dict:
     # failure this docstring warns about, arriving by the other door. The
     # caller skips the tick instead; a missed diff is recoverable, a fabricated
     # one is not.
-    for event_type in sorted(TRADER_EVENT_TYPES):
-        rows.extend(get_world_events(limit=200, event_type=event_type))
-    rows.sort(key=lambda r: (r["occurred_at"], r.get("id") or 0), reverse=True)
+    rows = _trader_rows()
 
     open_pairs: dict = {}
     profit = None

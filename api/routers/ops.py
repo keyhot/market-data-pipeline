@@ -8,6 +8,7 @@ are module state shared by the routes below, so they stay together in one module
 import threading
 import time
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -54,6 +55,8 @@ _HEALTH_DB_BUDGET_SECONDS = 4.0
 class RendererBeat(BaseModel):
     page: str
     frames: int
+    # Which room is drawing. The Pixi page does not send it.
+    renderer: Literal["pixi", "three"] = "pixi"
 
 
 @router.post("/world/heartbeat")
@@ -71,6 +74,7 @@ def world_heartbeat(beat: RendererBeat, request: Request):
             page=beat.page,
             frames=beat.frames,
             now=time.monotonic(),
+            renderer=beat.renderer,
         )
     return ApiResponse(status=200, message="beat recorded", data={})
 

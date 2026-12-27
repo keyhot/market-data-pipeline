@@ -4,24 +4,43 @@ and its pages (`/world`, the OBS overlays, `/standby`) (#44, moved from
 
 import html
 import json
+import os
 import re
+from datetime import datetime, timezone
 
 import pandas as pd
 from fastapi import APIRouter, Query
 from fastapi.responses import HTMLResponse
 
+from api.renderer_choice import (
+    THREE_SIGN,
+    choose_closeups,
+    choose_renderer,
+    log_fallback,
+    scripts_for,
+)
 from api.responses import ApiResponse
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
 from api.templating import _TEMPLATES_DIR, _render_template
 from core.contracts.market import get_price_bars
-from core.contracts.signals import get_model_accuracy
+from core.contracts.market_facts import get_day_stats, get_hour_wipeout
+from core.contracts.signals import (
+    get_judged_calls,
+    get_model_accuracy,
+    get_open_calls,
+)
 from core.contracts.world_events import get_world_events
+from core.db.guard import postgres_write_enabled
+from core.db.pool import DATABASE_URL_ENV
 from core.errors import BaseAppException, NoDataFoundError
 from core.watchlist import load_watchlist
+from ingestion.public import get_fear_greed
 from world.public import (
     GENERIC_TIER_CUTS,
     KNOWN_EVENT_TYPES,
     attach_reactions,
+    build_room_block,
+    daylight_for,
     glow_chart_overlaps,
     light,
     load_manifest,
@@ -30,7 +49,9 @@ from world.public import (
     reactions,
     text_layout,
     tier_cuts,
+    trader_book,
     visuals,
+    waiting_facts,
     watchlist_disagreements,
 )
 
@@ -41,6 +62,15 @@ router = APIRouter()
 # headline needs. A symbol with no entry falls back to its bare ticker, so a
 # new watchlist symbol is still named, just less kindly.
 _SYMBOL_NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum"}
+
+
+def _shown_symbols(tickers) -> list[str]:
+    """The coins the room has a place for, in the watchlist's order. ONE
+    definition: the page draws these and `/world/state` names these."""
+    return list(dict.fromkeys(
+        spec.symbol.upper() for spec in tickers
+        if spec.market == "crypto" and _SYMBOL_PATTERN.fullmatch(spec.symbol.upper())
+    ))
 
 
 def _banner_prefix(symbols: list[str]) -> str:
@@ -132,6 +162,7 @@ def _world_config(symbols: list[str], manifest) -> dict:
 
 
 _WORLD_CONFIG_SLOT = "__WORLD_CONFIG__"
+_RENDERER_SLOT = "__RENDERER_SCRIPTS__"
 
 
 def _json_for_script(value) -> str:
@@ -153,8 +184,8 @@ def _json_for_script(value) -> str:
     )
 
 
-def _render_world_page(config: dict) -> str:
-    html = _render_template("world.html", {})
+def _render_world_page(config: dict, renderer: str = "pixi") -> str:
+    html = _render_template("world.html", {_RENDERER_SLOT: scripts_for(renderer)})
     if html.count(_WORLD_CONFIG_SLOT) != 1:
         raise RuntimeError("world.html has no single slot for the JSON config block")
     # Substituted LAST and in one `replace`, so a value that happens to spell a
@@ -198,10 +229,71 @@ def world_events(
     )
 
 
+def _database_configured() -> bool:
+    """False only for "no database at all": writes off AND no DATABASE_URL (the
+    same signal `postgres_readable` uses). Then the open-call read is skipped,
+    not tried and swallowed: a refused connection is a failure to the test
+    guard, and a pool wait to a box with no Postgres. A read-only deployment
+    (writes off, URL set) still reads."""
+    return postgres_write_enabled() or os.environ.get(DATABASE_URL_ENV) is not None
+
+
+def _attach_room_block(state: dict, symbols: list[str], tickers,
+                       price_times: dict | None = None) -> None:
+    """Sprint 24 T28: the plain-word facts, weather and time of day for the 3D
+    room, under ONE new key. The existing keys are never touched, and this is
+    enrichment like the two above: any failure is logged and drops the block."""
+    try:
+        clock = datetime.now(timezone.utc)      # to the second: is a price old?
+        now = clock.replace(second=0, microsecond=0)
+        open_calls = day_stats = wipeout = judged = trades = None
+        if symbols and _database_configured():
+            # Each read is its own fact: a failure drops that fact only.
+            try:
+                open_calls = get_open_calls(symbols)    # the one extra read
+            except Exception:
+                logger.warning("Could not read the robot's open calls")
+            try:
+                day_stats = get_day_stats(symbols, now)  # T35: swing, 24 h change
+            except Exception:
+                logger.warning("Could not read the day's bars for the room")
+            try:
+                judged = get_judged_calls(symbols)       # R2: the robot's last 100
+            except Exception:
+                logger.warning("Could not read the robot's judged guesses")
+        if _database_configured():
+            try:
+                wipeout = get_hour_wipeout(now)          # T35: bets wiped out
+            except Exception:
+                logger.warning("Could not read the liquidations for the room")
+            try:
+                trades = trader_book()                   # R2: the trader's open trades
+            except Exception:
+                logger.warning("Could not read the trader's trades for the room")
+        fear = None
+        try:
+            fear = get_fear_greed()   # cached; its refresh runs in the background
+        except Exception:
+            logger.warning("Could not read the fear index cache")
+        state["room"] = build_room_block(
+            state, now=now, open_calls=open_calls, watched=_shown_symbols(tickers),
+            fear=fear, day_stats=day_stats, wipeout=wipeout, judged=judged,
+            trades=trades,
+            price_times=price_times, clock=clock
+        )
+    except Exception:
+        logger.warning("Could not build the room block for /world/state",
+                       exc_info=True)
+
+
 @router.get("/world/state", response_model=ApiResponse)
-def world_state(limit: int = Query(500, ge=1, le=2000)):
+def world_state(limit: int = Query(500, ge=1, le=2000), room: bool = False):
     """The world_events log folded into what the room currently shows.
-    The renderer computes nothing — it draws this."""
+    The renderer computes nothing — it draws this.
+
+    `?room=1` adds the 3D room's block. Only that page asks for it: its reads
+    and the fear index would otherwise be paid for by the Pixi room, which draws none
+    of it (S24 T25)."""
     try:
         events = get_world_events(limit=limit)
     except BaseAppException:
@@ -215,10 +307,12 @@ def world_state(limit: int = Query(500, ge=1, le=2000)):
     # basis as the overlay strips (not the event-window fold), so the room and the
     # strips agree. Enrichment — never let it break the state.
     predict_symbols: list[str] = []
+    tickers: list = []
     try:
+        tickers = load_watchlist().tickers
         predict_symbols = [
             spec.symbol.upper()
-            for spec in load_watchlist().tickers
+            for spec in tickers
             if spec.predict and _SYMBOL_PATTERN.fullmatch(spec.symbol.upper())
         ]
         state["model"]["accuracy"] = get_model_accuracy(predict_symbols)
@@ -230,14 +324,18 @@ def world_state(limit: int = Query(500, ge=1, le=2000)):
     # per-origin limit once (KI-013). Enrichment: a failure costs one line in
     # the band, never the room.
     prices: dict[str, float] = {}
+    price_times: dict[str, str | None] = {}      # for the 3D room's own words only
     try:
         for symbol in predict_symbols:
             bars = get_price_bars(symbol, interval="1m", limit=1)
             if bars:
                 prices[symbol] = bars[-1]["close"]
+                price_times[symbol] = bars[-1].get("timestamp")
     except Exception:
         logger.warning("Could not attach prices to /world/state")
     state["prices"] = prices
+    if room:
+        _attach_room_block(state, predict_symbols, tickers, price_times)
     return ApiResponse(status=200, data=state)
 
 
@@ -340,14 +438,19 @@ def _plate_warnings(manifest, symbols: list[str]) -> list[str]:
 
 
 @router.get("/world", response_class=HTMLResponse)
-def world_page():
-    """The Living World room — a Browser Source for the world-focus scene."""
-    symbols = [
-        spec.symbol.upper()
-        for spec in load_watchlist().tickers
-        if spec.market == "crypto" and _SYMBOL_PATTERN.fullmatch(spec.symbol.upper())
-    ]
-    deduped = list(dict.fromkeys(symbols))
+def world_page(
+    renderer: str | None = None,
+    renderer_fallback: str | None = None,
+    closeups: str | None = None,
+):
+    """The Living World room — a Browser Source for the world-focus scene.
+
+    `?renderer=pixi|three` (then `WORLD_RENDERER`, then pixi) picks the
+    renderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D
+    room cuts to close-ups.
+    No value is ever echoed into the page: each is mapped to a name from a closed
+    set. `renderer_fallback` is only logged."""
+    deduped = _shown_symbols(load_watchlist().tickers)
     manifest = load_manifest()
     # A manifest that disagrees with the watchlist is a warning, never a silent
     # mis-render: the plate paints tube bases at fixed positions, so a symbol
@@ -357,4 +460,18 @@ def world_page():
     # KI-074: the other manifest validators run here too, for the same reason.
     for problem in _plate_warnings(manifest, deduped):
         logger.warning("%s", problem)
-    return HTMLResponse(_render_world_page(_world_config(deduped, manifest)))
+    log_fallback(renderer_fallback)
+    chosen = choose_renderer(renderer, os.environ)
+    config = _world_config(deduped, manifest)
+    if chosen == "three":
+        config["renderer"] = {
+            "name": "three",
+            "sign": {"lead": config["banner_prefix"] + ":", "rest": THREE_SIGN},
+            "closeups": choose_closeups(closeups, os.environ),
+        }
+        # What the screens say until the first state arrives (T20).
+        config["waiting"] = waiting_facts(deduped)
+        # The hour it opens at, so the first frame is not a night that turns into
+        # noon when the first state lands (T32). Later ones come with the state.
+        config["time"] = daylight_for(datetime.now(timezone.utc))
+    return HTMLResponse(_render_world_page(config, chosen))

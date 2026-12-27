@@ -3,7 +3,7 @@
 // unchanged. Imports its predecessor first to keep the original evaluation
 // order (see main.js).
 
-import "./monitors.js";
+import "./tiers.js";
 import { WORLD_CONFIG, SYMBOLS } from "./config.js";
 import { MOOD_COLOR } from "./palette.js";
 

@@ -10,6 +10,7 @@ import {
 } from "./config.js";
 import { shade, rampLevel, paint, litColumn, moodFill } from "./shading.js";
 import { CELL, snap } from "./tiers.js";
+import { PILLAR_ALPHA, pillarHeight, pillarBlocks } from "./rules.js";
 import { GROUND } from "./cast.js";
 import { buildGlows, buildAmbientLights } from "./ambient.js";
 import { buildMonitorGraphics } from "./monitors.js";
@@ -399,7 +400,7 @@ import { buildMonitorGraphics } from "./monitors.js";
       const maxHeight = tube ? tube.height : tallest;
       // Tall enough to be architecture. At 70px they read as bins next to a
       // 240px cast; a pillar has to give the room a vertical.
-      const height = Math.min(190 + Math.abs(Number(pressure) || 0) * 70, maxHeight);
+      const height = pillarHeight(pressure, maxHeight);
       // Right of the cast and marching off toward the corner when procedural,
       // so they read as depth rather than as a chart; centred in the bore when
       // the plate painted one.
@@ -423,7 +424,6 @@ import { buildMonitorGraphics } from "./monitors.js";
     // each primitive separately — three bands at 0.85 composite to ~0.997
     // where they overlap, an opaque column with a faint seam at every band
     // edge. An AlphaFilter flattens the group first and fades the result.
-    const PILLAR_ALPHA = 0.85;
     // ONE filter for the life of the page. `drawPillars` runs on every state
     // update and `removeChildren()` destroys nothing, so a filter per draw
     // would pile up for as long as the stream is up. A bundle without
@@ -468,7 +468,7 @@ import { buildMonitorGraphics } from "./monitors.js";
         // column reads as filled units rather than a single bar. The cells
         // are the MASK now: the light falls on the column, the gaps cut it.
         const cells = new PIXI.Graphics();
-        const blocks = Math.floor(geo.height / (CELL * 2));
+        const blocks = pillarBlocks(geo.height, CELL);
         for (let b = 0; b < blocks; b++) {
           cells.rect(snap(geo.x), snap(geo.baseY - (b + 1) * CELL * 2), geo.width, CELL);
         }

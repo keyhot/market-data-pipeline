@@ -60,6 +60,8 @@ def lookups(monkeypatch):
     monkeypatch.setattr(
         world, "get_price_bars", lambda symbol, interval="1m", limit=1: []
     )
+    monkeypatch.setattr(world, "get_judged_calls", lambda symbols: [])
+    monkeypatch.setattr(world, "trader_book", lambda: {"seen": False})
     return accuracy_calls
 
 
@@ -241,3 +243,277 @@ def test_world_state_keeps_later_prices_when_an_earlier_symbol_has_no_bars(
     prices = response.json()["data"]["prices"]
     assert "BTCUSDT" not in prices
     assert prices["ETHUSDT"] == 3450.25
+
+
+# --- Sprint 24 T28: the `room` block ----------------------------------------
+
+_OPEN_ROW = {"symbol": "BTCUSDT", "interval": "1m", "horizon_bars": 15,
+             "direction": "up", "probability": 0.52,
+             "signal_timestamp": __import__("datetime").datetime.now(
+                 __import__("datetime").timezone.utc)}
+
+
+def _state_with(lookups, monkeypatch, open_calls):
+    import api.routers.world as world
+
+    calls = []
+
+    def fake_open(symbols):
+        calls.append(list(symbols))
+        if isinstance(open_calls, Exception):
+            raise open_calls
+        return open_calls
+
+    monkeypatch.setattr(world, "get_open_calls", fake_open)
+    # a database is configured (never dialled: get_open_calls is faked)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://stub/never-dialled")
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        body = client.get("/world/state?room=1").json()
+    return body, calls
+
+
+def test_only_the_3d_page_pays_for_the_room_block(lookups, monkeypatch):
+    """The Pixi room behaves as before the 3D one: no extra read, no outside call and
+    the same keys. It asks for `/world/state`; the 3D page adds `?room=1`."""
+    import api.routers.world as world
+
+    asked = []
+
+    def spy(name):
+        return lambda *a, **k: asked.append(name)
+
+    names = ("get_open_calls", "get_day_stats", "get_hour_wipeout", "get_fear_greed",
+             "get_judged_calls", "trader_book", "build_room_block")
+    for name in names:
+        monkeypatch.setattr(world, name, spy(name))
+    monkeypatch.setenv("DATABASE_URL", "postgresql://stub/never-dialled")
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        for query in ("", "?limit=5", "?room=0"):
+            body = client.get("/world/state" + query).json()
+            assert asked == [] and "room" not in body["data"], query
+        assert set(body["data"]) == {
+            "symbols", "model", "trader", "stream", "recent", "history", "prices",
+            "generated_at", "event_count"}
+        client.get("/world/state?room=1")
+    assert sorted(asked) == sorted(names)
+
+
+def test_room_block_is_one_new_key_and_the_old_keys_are_untouched(
+        lookups, monkeypatch):
+    body, calls = _state_with(lookups, monkeypatch, [_OPEN_ROW])
+    data = body["data"]
+    assert set(data["room"]) == {"version", "facts", "weather", "time", "cast"}
+    assert data["room"]["facts"]["calls"]["BTCUSDT"]["direction"] == "up"
+    assert len(calls) == 1                      # one extra read, once per request
+    old = {k: v for k, v in data.items() if k != "room"}
+    assert {"symbols", "model", "recent", "history", "prices", "generated_at",
+            "trader", "stream", "event_count"} <= set(old)
+    assert data["room"]["weather"]["kind"] in ("clear", "haze", "rain", "snow", "storm")
+
+
+def test_the_open_call_read_failing_keeps_the_rest_of_the_block(lookups, monkeypatch):
+    body, _ = _state_with(lookups, monkeypatch, RuntimeError("pool gone"))
+    assert body["status"] == 200
+    room = body["data"]["room"]
+    assert room["facts"]["calls"] == {} and room["weather"] and room["time"]
+
+
+def test_a_failure_in_the_block_is_logged_and_drops_only_the_block(
+        lookups, monkeypatch):
+    import api.routers.world as world
+
+    def boom(*a, **k):
+        raise ValueError("x")
+
+    monkeypatch.setattr(world, "build_room_block", boom)
+    body, _ = _state_with(lookups, monkeypatch, [])
+    assert body["status"] == 200
+    assert "room" not in body["data"] and "symbols" in body["data"]
+
+
+def test_every_coin_the_page_draws_is_named_and_no_other(lookups, monkeypatch):
+    """The page's own list of coins, not the ones with events or predictions."""
+    import api.routers.world as world
+
+    specs = [SimpleNamespace(symbol=s, predict=p, market=m) for s, p, m in (
+        ("ETHUSDT", False, "crypto"), ("BTCUSDT", True, "crypto"),
+        ("AAPL", False, "equity"))]
+    monkeypatch.setattr(world, "load_watchlist",
+                        lambda: SimpleNamespace(tickers=specs))
+    body, _ = _state_with(lookups, monkeypatch, [])
+    facts = body["data"]["room"]["facts"]
+    assert set(facts["tubes"]) == set(facts["call_lines"]) == {"ETHUSDT", "BTCUSDT"}
+    page = client.get("/world?renderer=three").text
+    assert '"symbols": ["ETHUSDT", "BTCUSDT"]' in page
+
+
+def test_an_old_bar_reaches_the_room_as_an_old_price(lookups, monkeypatch):
+    """The newest bar's own time, against the server's clock (S24 T23, M3)."""
+    from datetime import datetime, timedelta, timezone
+
+    import api.routers.world as world
+
+    ages = {"BTCUSDT": 23 * 60 + 5, "ETHUSDT": 70}
+
+    def bars(symbol, interval="1m", limit=1):
+        when = datetime.now(timezone.utc) - timedelta(seconds=ages.get(symbol, 0))
+        return [{"timestamp": when.isoformat(), "close": 97412.0}]
+
+    monkeypatch.setattr(world, "get_price_bars", bars)
+    body, _ = _state_with(lookups, monkeypatch, [])
+    screens = body["data"]["room"]["facts"]["screens"]
+    assert screens["BTCUSDT"]["old"]["detail"] == "last one 23 min ago"
+    assert screens["ETHUSDT"]["old"] is None
+    assert body["data"]["prices"]["BTCUSDT"] == 97412.0     # what Pixi reads: as ever
+
+
+def test_no_prediction_symbols_means_no_extra_query(lookups, monkeypatch):
+    import api.routers.world as world
+
+    monkeypatch.setattr(world, "load_watchlist",
+                        lambda: SimpleNamespace(tickers=[]))
+    body, calls = _state_with(lookups, monkeypatch, [])
+    assert calls == [] and body["data"]["room"]["facts"]["calls"] == {}
+
+
+def test_no_open_call_read_when_postgres_is_off(lookups, monkeypatch):
+    """Writes off and no DATABASE_URL is "no database at all": the open-call
+    read is not attempted (not tried and swallowed), and the block still serves."""
+    import api.routers.world as world
+
+    def must_not_run(symbols):
+        raise AssertionError("get_open_calls was called with Postgres off")
+
+    monkeypatch.setattr(world, "get_open_calls", must_not_run)
+    monkeypatch.setenv("POSTGRES_WRITE_ENABLED", "0")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        body = client.get("/world/state?room=1").json()
+    assert body["status"] == 200
+    assert body["data"]["room"]["facts"]["calls"] == {}
+    monkeypatch.setenv("DATABASE_URL", "postgresql://stub/never-dialled")
+    monkeypatch.setattr(world, "get_open_calls", lambda symbols: [])
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        assert client.get("/world/state?room=1").json()["status"] == 200
+
+
+# --- Sprint 24 T35: market facts ----------------------------------------------
+
+def _market_stubs(world, monkeypatch, *, stats=None, wipe=None, fear=None):
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    if stats is None:
+        from datetime import timedelta
+        stats = {"bars": {"BTCUSDT": {
+            "high": 102.0, "low": 100.0, "first_open": 100.0, "last_close": 101.0,
+            "count": 1440, "first_ts": now - timedelta(hours=23, minutes=59),
+            "last_ts": now - timedelta(minutes=1)}},
+            "daily": {"BTCUSDT": [{"open": 100.0, "high": 102.0, "low": 100.0}] * 31}}
+    monkeypatch.setattr(world, "get_day_stats", lambda symbols, n: stats)
+    monkeypatch.setattr(world, "get_hour_wipeout", lambda n: wipe or {
+        "minutes": 60, "venues": {"binance": {"covered": 60, "up_lost": 5.0,
+                                              "down_lost": 1.0, "missing": 0}}})
+    monkeypatch.setattr(world, "get_fear_greed", lambda: fear)
+
+
+def test_the_market_facts_ride_in_the_room_block(lookups, monkeypatch):
+    import api.routers.world as world
+
+    _market_stubs(world, monkeypatch)
+    body, _ = _state_with(lookups, monkeypatch, [])
+    facts = body["data"]["room"]["facts"]
+    assert facts["range_24h"]["BTCUSDT"]["ends"][0] == ["100", "102"]
+    assert facts["change_24h"]["BTCUSDT"]["value"] == "+1.0%"
+    assert facts["wiped_out"]["number"] == 6.0
+    assert facts["market_fear"] is None and facts["panels"]["fear"]["quiet"]
+    assert facts["score"] is not None                      # the old facts stay
+
+
+@pytest.mark.parametrize("read, screen", [
+    ("get_judged_calls", "record"), ("trader_book", "trades"),
+    ("get_hour_wipeout", "bets"), ("get_day_stats", "day")])
+def test_a_failing_read_costs_its_own_screen_and_is_not_a_zero(
+        lookups, monkeypatch, read, screen):
+    import api.routers.world as world
+
+    def boom(*a):
+        raise RuntimeError("db down")
+
+    _market_stubs(world, monkeypatch)
+    whole = _state_with(lookups, monkeypatch, [])[0]["data"]["room"]["facts"]["panels"]
+    monkeypatch.setattr(world, read, boom)
+    got = _state_with(lookups, monkeypatch, [])[0]["data"]["room"]["facts"]["panels"]
+    assert got[screen]["quiet"] == ["not known now"]
+    also = {"swing"} if screen == "day" else set()
+    assert {n for n in got if got[n] != whole[n]} == {screen} | also
+
+
+def test_a_failing_read_drops_its_own_fact_only(lookups, monkeypatch):
+    import api.routers.world as world
+
+    _market_stubs(world, monkeypatch)
+
+    def boom(*a):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(world, "get_hour_wipeout", boom)
+    body, _ = _state_with(lookups, monkeypatch, [_OPEN_ROW])
+    facts = body["data"]["room"]["facts"]
+    assert facts["wiped_out"] is None
+    assert "BTCUSDT" in facts["range_24h"] and facts["calls"]["BTCUSDT"]
+
+
+def test_no_market_read_when_postgres_is_off(lookups, monkeypatch):
+    import api.routers.world as world
+
+    def must_not_run(*a):
+        raise AssertionError("a database read ran with Postgres off")
+
+    monkeypatch.setattr(world, "get_day_stats", must_not_run)
+    monkeypatch.setattr(world, "get_hour_wipeout", must_not_run)
+    monkeypatch.setattr(world, "get_open_calls", must_not_run)
+    monkeypatch.setattr(world, "get_judged_calls", must_not_run)
+    monkeypatch.setattr(world, "trader_book", must_not_run)
+    monkeypatch.setenv("POSTGRES_WRITE_ENABLED", "0")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with patch("api.routers.world.get_world_events", return_value=[_event(1)]):
+        body = client.get("/world/state?room=1").json()
+    facts = body["data"]["room"]["facts"]
+    assert facts["range_24h"] == {} and facts["wiped_out"] is None
+
+
+def test_a_hanging_fear_site_does_not_slow_or_break_the_endpoint(lookups, monkeypatch):
+    import threading
+    import time
+
+    import api.routers.world as world
+    from ingestion.fear_greed import FearGreedCache
+
+    gate = threading.Event()
+    cache = FearGreedCache(lambda: (gate.wait(10), "{}")[1])
+    _market_stubs(world, monkeypatch)
+    monkeypatch.setattr(world, "get_fear_greed", cache.get)
+    try:
+        for _ in range(3):
+            start = time.perf_counter()
+            body, _calls = _state_with(lookups, monkeypatch, [])
+            assert time.perf_counter() - start < 1.0
+            assert body["status"] == 200
+            assert body["data"]["room"]["facts"]["market_fear"] is None
+    finally:
+        gate.set()
+
+
+def test_a_broken_fear_cache_costs_that_fact_only(lookups, monkeypatch):
+    import api.routers.world as world
+
+    _market_stubs(world, monkeypatch)
+
+    def boom():
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(world, "get_fear_greed", boom)
+    body, _ = _state_with(lookups, monkeypatch, [])
+    facts = body["data"]["room"]["facts"]
+    assert facts["market_fear"] is None and facts["wiped_out"]

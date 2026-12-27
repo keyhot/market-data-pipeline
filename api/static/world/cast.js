@@ -5,6 +5,7 @@
 // order (see main.js).
 
 import "./room.js";
+import { REACTIONS, FACE, faceFor } from "./rules.js";
 import { WORLD_CONFIG, PAINTED_CAST, LIGHT } from "./config.js";
 import { BODY_FILL, HUMAN, MACHINE } from "./palette.js";
 import {
@@ -18,7 +19,6 @@ import { snap } from "./tiers.js";
     // face, and reactions.py's named animations (jolt/shake/hop/…) existed only
     // as strings. Both are real now. Procedural geometry only — no external
     // assets, so the CSP/SRI rule holds and there is no asset pipeline.
-    const REACTIONS = WORLD_CONFIG.reactions;
     // The bodies are built from the market's own glyphs rather than from
     // anatomy. This world is made of price data; its inhabitants should be
     // too — and a candle or a bar cluster still reads at 120px on a stream,
@@ -89,40 +89,6 @@ import { snap } from "./tiers.js";
     function styleFor(name) {
       const style = STYLE_OVERRIDE || CAST[name];
       return BODIES[style] ? style : "bars";
-    }
-
-    // Expression as two axes rather than 19 hand-drawn faces: valence bends
-    // the mouth, arousal opens the eyes and lifts the brows. Every mood the
-    // reactions registry can emit has an entry (page test enforces it); an
-    // unknown one lands on neutral rather than a blank stare.
-    const FACE = {
-      elated:    { valence:  1.0, arousal: 0.9 },
-      relieved:  { valence:  0.7, arousal: 0.2 },
-      proud:     { valence:  0.8, arousal: 0.5 },
-      eager:     { valence:  0.7, arousal: 0.8 },
-      decisive:  { valence:  0.4, arousal: 0.7 },
-      focused:   { valence:  0.0, arousal: 0.6 },
-      attentive: { valence:  0.1, arousal: 0.5 },
-      speaking:  { valence:  0.2, arousal: 0.5 },
-      weighing:  { valence: -0.1, arousal: 0.3 },
-      idle:      { valence:  0.0, arousal: 0.0 },
-      neutral:   { valence:  0.0, arousal: 0.3 },
-      surprised: { valence:  0.2, arousal: 1.0 },
-      startled:  { valence: -0.2, arousal: 1.0 },
-      alert:     { valence:  0.0, arousal: 0.9 },
-      anxious:   { valence: -0.5, arousal: 0.8 },
-      alarmed:   { valence: -0.7, arousal: 1.0 },
-      resigned:  { valence: -0.4, arousal: 0.1 },
-      dejected:  { valence: -0.9, arousal: 0.2 },
-      grim:      { valence: -0.8, arousal: 0.4 },
-      calm:      { valence:  0.1, arousal: 0.2 },
-      bullish:   { valence:  0.8, arousal: 0.6 },
-      bearish:   { valence: -0.8, arousal: 0.6 },
-      panicked:  { valence: -1.0, arousal: 1.0 },
-    };
-
-    function faceFor(mood) {
-      return FACE[mood];
     }
 
     // Each body is a market glyph. `accents` are the parts that can move

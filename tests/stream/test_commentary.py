@@ -3,6 +3,9 @@ truthful (any number quoted comes from the event payload). The registry
 invariant keeps every character covered for every event type it might react to."""
 
 import random
+import subprocess
+import sys
+from pathlib import Path
 
 from stream.director.commentary import line_for
 from stream.director.phrases import PHRASES
@@ -61,3 +64,20 @@ def test_missing_payload_key_degrades_to_text_not_a_crash():
     ev = {"event_type": "big_move", "symbol": "BTCUSDT", "payload": {}}
     line = line_for("statistician", ev, 3, random.Random(0), [])
     assert line is not None  # renders (even with a missing key), never crashes
+
+
+def test_the_director_knows_the_coins_without_loading_the_world():
+    """Two names are no reason to load the world package, pandas and the database
+    driver (its event writer still loads the last two). In a fresh interpreter:
+    this one has them."""
+    code = (
+        "import sys, stream.director.commentary as c, stream.director.personalities,"
+        " stream.director.service;"
+        "event = {'event_type': 'big_move', 'symbol': 'BTCUSDT', 'payload': {}};"
+        "print(c._render('{symbol}', event),"
+        " sorted({m.split('.')[0] for m in sys.modules}"
+        " & {'pandas', 'numpy', 'psycopg', 'world', 'ingestion'}))"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         cwd=Path(__file__).resolve().parents[2], check=True).stdout
+    assert out.split("\n")[0] == "Bitcoin []"

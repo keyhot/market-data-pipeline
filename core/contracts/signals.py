@@ -177,6 +177,56 @@ def get_unresolved_signals(limit: int = 500) -> list[dict]:
     ]
 
 
+def get_open_calls(symbols: list[str]) -> list[dict]:
+    """The newest still-unresolved signal for each of `symbols`, for the room's
+    "the robot's open call" screens. One read, served by the partial index
+    `idx_signals_unresolved (symbol, signal_timestamp) WHERE resolved_at IS NULL`;
+    it never writes."""
+    wanted = [symbol.upper() for symbol in symbols]
+    if not wanted:
+        return []
+    with get_pool().connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT ON (symbol) symbol, interval, signal_timestamp,"
+            " horizon_bars, direction, probability FROM signals"
+            " WHERE resolved_at IS NULL AND symbol = ANY(%s)"
+            " ORDER BY symbol, signal_timestamp DESC",
+            (wanted,),
+        ).fetchall()
+    return [
+        {
+            "symbol": symbol,
+            "interval": interval,
+            "signal_timestamp": ts,
+            "horizon_bars": horizon,
+            "direction": direction,
+            "probability": probability,
+        }
+        for symbol, interval, ts, horizon, direction, probability in rows
+    ]
+
+
+def get_judged_calls(
+    symbols: list[str], limit: int = 100, interval: str = "1m"
+) -> list[dict]:
+    """The newest `limit` judged signals of all `symbols` together, newest first, for
+    the grid on the 3D room's record screen (R2). One read that never writes."""
+    wanted = [symbol.upper() for symbol in symbols]
+    if not wanted:
+        return []
+    with get_pool().connection() as conn:
+        rows = conn.execute(
+            "SELECT symbol, interval, signal_timestamp, horizon_bars, direction,"
+            " outcome FROM signals WHERE symbol = ANY(%s) AND interval = %s"
+            " AND resolved_at IS NOT NULL ORDER BY signal_timestamp DESC, symbol"
+            " LIMIT %s",
+            (wanted, interval, limit),
+        ).fetchall()
+    keys = ("symbol", "interval", "signal_timestamp", "horizon_bars", "direction",
+            "outcome")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
 def resolve_signal(
     symbol: str,
     interval: str,

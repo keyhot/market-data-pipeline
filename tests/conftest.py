@@ -16,6 +16,9 @@ def postgres_writes_off_by_default(monkeypatch):
     against 1.29s for tests/api/test_health_endpoint.py, measured. The fixture
     owns every variable the offline path reads, not one of the two."""
     monkeypatch.setenv("POSTGRES_WRITE_ENABLED", "0")
+    # T35: the public fear index is fetched by a background thread; tests never
+    # start it. Tests of the fetcher build their own cache with a fake fetch.
+    monkeypatch.setenv("FEAR_GREED_ENABLED", "0")
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
 

@@ -230,7 +230,7 @@
         note("can't reach the world — retrying");
         return;
       }
-      if (!response.ok) { note("can't reach the world — retrying"); return; }
+      if (!response.ok) { await response.text(); note("can't reach the world — retrying"); return; }
       const { data } = await response.json();
       if (!data.events.length) { note("nothing has happened yet"); return; }
       data.events.slice(0, MAX_ROWS).reverse().forEach((e) => addEvent(e, false));

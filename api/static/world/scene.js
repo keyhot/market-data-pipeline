@@ -12,11 +12,12 @@ import { NEUTRAL } from "./palette.js";
 import { layers, model, trader, placedLabel } from "./boot.js";
 import { layoutRoom, anchorFor, sitAnchorFor, drawPillars } from "./room.js";
 import {
-  REACTIONS, CAST_SCALE, chartTarget, GAZE_HEAD_SHARE, gazePitch, shadowTick,
+  CAST_SCALE, chartTarget, GAZE_HEAD_SHARE, gazePitch, shadowTick,
 } from "./cast.js";
 import { setExpression } from "./character.js";
 import { ambient, readAmbient } from "./ambient.js";
 import { renderNowBand } from "./hud.js";
+import { REACTIONS, reactionFor, historyLine } from "./rules.js";
 
     // The two inhabitants, plus whatever an eval surface has added. A list
     // rather than a hard-coded pair so the animation sheet ticks through the
@@ -68,19 +69,6 @@ import { renderNowBand } from "./hud.js";
       // After, never during: a shadow reads the body's final height for this
       // frame, and the loop above leaves by four different paths.
       for (const char of cast) if (char) shadowTick(char);
-    }
-
-    // Mirrors world/reactions.reaction_for so the canvas and the server agree
-    // on what an event means — the registry itself is injected above.
-    function reactionFor(event) {
-      let entry = REACTIONS.base[event.event_type] ?? REACTIONS.fallback;
-      const payload = event.payload ?? {};
-      if (event.event_type === "signal_resolved" && REACTIONS.outcomes[payload.outcome]) {
-        entry = REACTIONS.outcomes[payload.outcome];
-      } else if (event.event_type === "streak" && REACTIONS.directions[payload.direction]) {
-        entry = REACTIONS.directions[payload.direction];
-      }
-      return entry;
     }
 
     // Tilt a profile head so its eye points at the charts. Computed here, not
@@ -169,23 +157,6 @@ import { renderNowBand } from "./hud.js";
 
       renderNowBand(state);
       readAmbient(state);
-    }
-
-    function historyLine(h) {
-      if (!h.total_events) return "";
-      // "seen" is deliberate: these are folded over the served window, not the
-      // whole table. Overstating them would be the one thing this project
-      // refuses to do with its own numbers.
-      const parts = [`${h.total_events} events remembered`];
-      if (h.longest_streak) {
-        parts.push(`longest streak seen ${h.longest_streak.bars} bars`);
-      }
-      if (h.worst_loss) {
-        parts.push(
-          `worst loss seen ${(h.worst_loss.realized_return * 100).toFixed(2)}%`);
-      }
-      if (h.outages) parts.push(`${h.outages} outages`);
-      return parts.join(" · ");         /* set via .text: payloads are data */
     }
 
 export { cast, advanceCharacters, reactionFor, positionCharacters, draw, aimAtCharts, historyLine };

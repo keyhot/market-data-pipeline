@@ -84,7 +84,7 @@ def frame_is_blank(
 class _Session:
     """A minimal Chrome DevTools Protocol client. No new dependency."""
 
-    def __init__(self, port: int, profile: Path):
+    def __init__(self, port: int, profile: Path, extra_args: tuple[str, ...] = ()):
         self._proc = subprocess.Popen(
             [
                 "google-chrome", "--headless=new", "--no-sandbox", "--hide-scrollbars",
@@ -92,7 +92,7 @@ class _Session:
                 "--remote-allow-origins=*",     # without this the WS handshake 403s
                 # without this it may attach to a live profile
                 f"--user-data-dir={profile}",
-                "--window-size=1920,960", "about:blank",
+                "--window-size=1920,960", *extra_args, "about:blank",
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

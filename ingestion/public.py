@@ -12,6 +12,7 @@ from ingestion.binance_ws import (
 )
 from ingestion.event_fetcher import fetch_events
 from ingestion.factory import get_crypto_provider, get_default_provider
+from ingestion.fear_greed import get_fear_greed
 from ingestion.fetcher import fetch_ticker, fetch_ticker_async
 from ingestion.news_fetcher import fetch_news
 from ingestion.news_store import CsvNewsStore
@@ -34,6 +35,7 @@ __all__ = [
     "fetch_ticker_async",
     "get_crypto_provider",
     "get_default_provider",
+    "get_fear_greed",
     "raw_data_path",
     "raw_event_path",
     "save_csv",

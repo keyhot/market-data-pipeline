@@ -10,6 +10,7 @@ import { HUMAN } from "./palette.js";
 import { mixHex, paint, litRect, litPath } from "./shading.js";
 import { CELL, snap } from "./tiers.js";
 import { HAND_OUTLINE } from "./cast.js";
+import { EASE, ANIM_DURATION, rng32 } from "./rules.js";
 
     // How far `slump` may drop a head, per body. It isn't a style choice: it's
     // how much room the body leaves. The figure's head already overlaps its
@@ -27,27 +28,6 @@ import { HAND_OUTLINE } from "./cast.js";
 
     // Each named animation from reactions.py, made real. `phase` runs 0->1;
     // every one returns to rest so nothing is ever left sticky-amped.
-    // Motion curves. `Math.sin(p * PI)` — a symmetric bump — is what every
-    // animation here used, and a symmetric curve is most of what makes
-    // procedural motion read as procedural: bodies gather before they move and
-    // settle after they arrive. These are applied **per animation**, not as a
-    // blanket substitution: `anticipate` and `snap` deliberately return
-    // negative values, and several animations feed the curve straight into a
-    // scale, where a big enough negative would drive it through zero — the bug
-    // `turn` already shipped once. Ranges are noted for that reason.
-    const EASE = {
-      // -0.18 .. 1 — gathers downward before it rises.
-      anticipate: (p) => (p < 0.22
-        ? -0.18 * Math.sin((p / 0.22) * Math.PI)
-        : Math.sin(((p - 0.22) / 0.78) * Math.PI)),
-      // -0.15 .. 1 — hits hard in the first sixth, then rings down to nothing.
-      snap: (p) => (p < 0.16
-        ? Math.sin((p / 0.16) * (Math.PI / 2))
-        : Math.cos(((p - 0.16) / 0.84) * Math.PI * 1.5) * Math.exp(-(p - 0.16) * 3.4)),
-      // 0 .. 1 — arrives fast and hangs there. A body that drops doesn't bounce.
-      settle: (p) => 1 - Math.pow(1 - Math.sin(p * Math.PI), 2),
-    };
-
     const ANIM = {
       // Breathing, not bobbing. The inhale takes ~40% of the cycle and the
       // exhale the rest, because an even in-and-out is the tell that nothing
@@ -113,10 +93,6 @@ import { HAND_OUTLINE } from "./cast.js";
       char.amp = 0.6 + Math.max(0, Math.min(tier, 3)) * 0.25;
       char.duration = (ANIM_DURATION[animation] ?? 0.9);
     }
-
-    const ANIM_DURATION = {
-      sleep: 4.0, idle: 3.2, talk: 1.6, wave: 1.4, flicker: 1.0, cheer: 1.2,
-    };
 
     // --- C2: TRADER, seated -------------------------------------------------
     // Everything from the neck up is untouched — `character()` still builds
@@ -990,16 +966,6 @@ import { HAND_OUTLINE } from "./cast.js";
     // Seeded, not ad-hoc: the eval gate for calm is one quiet frame compared
     // against another, and unseeded drift makes two calm frames incomparable.
     // The director already treats RNG as something you inject; so does the room.
-    function rng32(seed) {
-      let s = seed >>> 0;
-      return () => {
-        s = (s + 0x6d2b79f5) >>> 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    }
-
     // Each behaviour owns exactly one property and eases 0->1->0, so two can
     // overlap the way they do in life (you shift your weight while looking
     // somewhere) without fighting over the same transform.

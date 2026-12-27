@@ -39,6 +39,31 @@ def world_modules() -> list[str]:
     return order
 
 
+WORLD3D_MODULE_DIR = Path(__file__).parent / "static" / "world3d"
+
+
+def world3d_modules() -> list[str]:
+    """The three.js room's modules reachable from its `main.js`, in evaluation
+    order (same walk as `world_modules`). Only `./name.js` edges inside
+    `world3d/` count: `three`, `three/addons/...` and `../world/...` are
+    other directories' modules."""
+    order: list[str] = []
+    seen: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in seen:
+            return
+        seen.add(name)
+        for dep in _MODULE_IMPORT.findall(
+            (WORLD3D_MODULE_DIR / name).read_text()
+        ):
+            visit(dep)
+        order.append(name)
+
+    visit("main.js")
+    return order
+
+
 def world_page_source(page: str | None = None) -> str:
     """`world.html` followed by its modules in evaluation order: the page's
     whole source as one text, as it was one file before #42. The source checks

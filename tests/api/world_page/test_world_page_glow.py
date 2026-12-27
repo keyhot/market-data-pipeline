@@ -349,6 +349,11 @@ def _glow_driver(*, plate_ready: bool) -> str:
         + "\n"
         + _js_const(source, "GLOW_LIFT_TO_ALPHA")
         + "\n"
+        # T10: the rule moved to rules.js, shared with the three.js room.
+        + function_source("rules.js", "glowAlpha")
+        + "\n"
+        + function_source("rules.js", "easeLight")
+        + "\n"
         + _js_const(source, "GLOW_SPREAD")
         + "\n"
         + "let glowTexture = null;\n"

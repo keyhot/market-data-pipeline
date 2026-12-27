@@ -4,6 +4,7 @@
 // unchanged. Imports its predecessor first to keep the original evaluation
 // order (see main.js).
 
+import "./rules.js";
 import { TIER_CUTS } from "./tiers.js";
 import { SYMBOLS, fallback } from "./config.js";
 import { drawPlate, occludeBehindSeat } from "./room.js";
@@ -189,7 +190,7 @@ import { react, refresh, subscribe } from "./main.js";
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ page: "world", frames: framesDrawn }),
-        }).catch(() => {});   // a failed beat is the watchdog's problem, not the room's
+        }).then((r) => r.text()).catch(() => {});   // KI-118: read the reply
       }, 15000);
 
       // scripts/shoot.py polls this instead of guessing a duration — readiness

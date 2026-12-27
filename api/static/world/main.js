@@ -51,7 +51,7 @@ import { speak } from "./hud.js";
     async function refresh() {
       try {
         const response = await fetch("/world/state");
-        if (!response.ok) return;
+        if (!response.ok) { await response.text(); return; }
         world = (await response.json()).data;
         draw(world);
       } catch (e) {

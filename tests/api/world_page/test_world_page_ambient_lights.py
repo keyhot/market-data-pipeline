@@ -68,7 +68,12 @@ def _ambient_lights_driver(*, plate_ready: bool, lights: list | None = None) -> 
         + "\n"
         + _js_const(source, "CELL")
         + "\n"
-        + function_source("animation.js", "rng32")
+        + function_source("rules.js", "rng32")
+        + "\n"
+        + function_source("rules.js", "ambientLightValid")
+        + function_source("rules.js", "ambientLightPeriod")
+        + function_source("rules.js", "ambientLightPhase")
+        + function_source("rules.js", "ambientLightAlpha")
         + "\n"
         + _js_const(source, "AMBIENT_LIGHTS")
         + "\n"

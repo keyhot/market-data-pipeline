@@ -51,6 +51,14 @@ services:
       - "127.0.0.12:${API_PORT:-8000}:8000"
     environment:
       DEPLOY_ROLE: ${DEPLOY_ROLE:-dev}
+      # Which renderer /world serves: pixi (default) or three. An empty or
+      # unknown value is logged and means pixi; ?renderer= on the URL wins.
+      WORLD_RENDERER: ${WORLD_RENDERER:-pixi}
+      # The 3D room's short cuts to close-ups: on (default) or off.
+      WORLD_CLOSEUPS: ${WORLD_CLOSEUPS:-on}
+      WORLD_TIMEZONE: ${WORLD_TIMEZONE:-UTC}
+      WORLD_TIME_OVERRIDE: ${WORLD_TIME_OVERRIDE:-}
+      FEAR_GREED_ENABLED: ${FEAR_GREED_ENABLED:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-market_data}:${POSTGRES_PASSWORD:-market_data}@postgres:5432/${POSTGRES_DB:-market_data}
       SCHEDULER_ENABLED: "false"
       WS_INGEST_ENABLED: "false"

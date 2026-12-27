@@ -28,6 +28,13 @@ Cases:
                                        in the modules, so a graph that never
                                        loads is retried by the page's inline
                                        boot fallback instead.
+  three_modblock   WORLD_RENDERER=three and a world3d module 503s -> one
+                   `three_retry=1` load, then renderer=pixi&renderer_fallback=.
+  three_boot_throw WORLD_RENDERER=three and boot() throws -> the same ladder.
+                   Both drive real Chrome on the GPU through tools/room_lab.py
+                   (software WebGL would go to Pixi for a different reason).
+  `WORLD_BOOT_API=lab` serves the four cases above from the worktree's own
+  lab server instead of a running API on port 8000.
 
 The happy path is deliberately NOT a case here. Headless Chrome hangs on this
 page's SSE and dumps zero bytes once boot succeeds and subscribe() runs — the
@@ -44,6 +51,8 @@ import tempfile
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 API = os.environ.get("WORLD_BOOT_API", "http://127.0.0.1:8000")
 PORT = int(os.environ.get("WORLD_BOOT_PORT", "8731"))
@@ -138,6 +147,29 @@ def run_case(name, case, start=""):
     return ok, f"retries={retries} (cap {MAX_RETRIES}) fallback={text!r}"
 
 
+def run_three_case(name):
+    """The 3D room's failure ladder, judged from the request log."""
+    from pathlib import Path
+
+    from tools import room_lab
+
+    result = room_lab.check_failure(
+        {"three_modblock": "modblock", "three_boot_throw": "bootthrow"}[name],
+        Path(tempfile.mkdtemp(prefix="check-world-boot-")),
+    )
+    final = result["final_url"] or ""
+    ok = (
+        result["three_retry_loads"] == 1
+        and result["landed_on_pixi"]
+        and "renderer=pixi" in final
+        and "renderer_fallback=" in final
+        and result["pixi_drawn"]
+    )
+    return ok, f"loads={result['loads']} final={final!r} image={result['image']}"
+
+
+THREE_CASES = ("three_modblock", "three_boot_throw")
+
 CASES = {
     "block": ("block", ""),
     "latethrow": ("latethrow", ""),
@@ -146,11 +178,18 @@ CASES = {
 }
 
 if __name__ == "__main__":
-    wanted = sys.argv[1:] or list(CASES)
+    if API == "lab":
+        from tools.room_lab import LabServer
+
+        API = LabServer("calm").base
+    wanted = sys.argv[1:] or [*CASES, *THREE_CASES]
     failures = 0
     for name in wanted:
-        case, start = CASES[name]
-        ok, detail = run_case(name, case, start)
+        if name in THREE_CASES:
+            ok, detail = run_three_case(name)
+        else:
+            case, start = CASES[name]
+            ok, detail = run_case(name, case, start)
         print(f"{'PASS' if ok else 'FAIL'}  {name:10s} {detail}")
         failures += not ok
     sys.exit(1 if failures else 0)

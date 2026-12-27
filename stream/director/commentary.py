@@ -10,15 +10,39 @@ its literal text rather than raising.
 
 import random
 
-from stream.director.phrases import PHRASES
+from core.coins import coin_name
+from stream.director.phrases import NO_COIN_PHRASES, PHRASES
+
+# The resolver's words for a verdict, in the words a newcomer says.
+_OUTCOME_WORDS = {"win": "right", "loss": "wrong"}
+
+
+def coin_of(event: dict) -> str | None:
+    """The coin an event is about, spoken the way the other lines say it
+    (``BTCUSDT``): the event's own symbol, else the trading pair in its payload
+    (``BTC/USDT`` or ``ETH/USDT:USDT``; the trader's events carry only that).
+    None when neither is known."""
+    symbol = event.get("symbol")
+    if isinstance(symbol, str) and symbol.strip():
+        return symbol.strip()
+    pair = (event.get("payload") or {}).get("pair")
+    if isinstance(pair, str):
+        pair = pair.split(":")[0].replace("/", "").strip()
+        if pair:
+            return pair
+    return None
 
 
 def _render(template: str, event: dict) -> str:
     try:
-        return template.format(
-            symbol=event.get("symbol", "the market"),
-            **(event.get("payload") or {}),
-        )
+        fields = {**(event.get("payload") or {})}
+        coin = coin_of(event)
+        # The plain name ("Bitcoin") for both rooms and the voice; an unknown
+        # symbol is said as it is. The 3D page's spoken_text then finds no pair.
+        fields["symbol"] = (coin_name(coin) or coin) if coin else "the market"
+        if "outcome" in fields:
+            fields["outcome"] = _OUTCOME_WORDS.get(fields["outcome"], fields["outcome"])
+        return template.format(**fields)
     except (KeyError, ValueError, IndexError):
         return template  # missing key / bad spec -> show the text, never crash
 
@@ -30,6 +54,8 @@ def line_for(character, event, tier, rng, recent):
     spoken lines, avoided for anti-repetition. Falls back to the highest tier
     bank <= ``tier`` so contiguous banks have no gaps."""
     banks = PHRASES.get(character, {}).get(event["event_type"], {})
+    if coin_of(event) is None:
+        banks = NO_COIN_PHRASES.get(character, {}).get(event["event_type"], banks)
     templates = banks.get(tier) or banks.get(min(tier, max(banks) if banks else 0), [])
     if not templates:
         return None

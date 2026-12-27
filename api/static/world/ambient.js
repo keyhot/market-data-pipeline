@@ -8,7 +8,10 @@ import { PLATE } from "./config.js";
 import { snap } from "./tiers.js";
 import { app, layers } from "./boot.js";
 import { vignette, ROOM_LIGHT, plateReady } from "./room.js";
-import { rng32 } from "./animation.js";
+import {
+  glowShapes, glowAlpha, easeLight, GLOW_COLOR, ambientLightValid,
+  ambientLightPeriod, ambientLightPhase, ambientLightAlpha,
+} from "./rules.js";
 import { swellTick } from "./swell.js";
 
     // --- B6: continuous market-reactive ambient ----------------------------
@@ -68,7 +71,7 @@ import { swellTick } from "./swell.js";
         const want = ROOM_LIGHT[tier];
         for (const key of ["vignette", "warmth", "lift"]) {
           // ~4s to cross the ramp: a swell you can watch arrive, not a cut.
-          ambient.light[key] += (want[key] - ambient.light[key]) * Math.min(1, dt / 4);
+          ambient.light[key] = easeLight(ambient.light[key], want[key], dt);
         }
         if (!plateReady) {
           // `vignette` only exists on the procedural path
@@ -142,13 +145,9 @@ import { swellTick } from "./swell.js";
     // 1 — the fewer things this canvas reads out of the shared theme
     // module, the smaller the KI-019 surface), so a test pins the match
     // instead of a new placeholder wiring the two together at runtime.
-    const GLOW_COLOR = 0xf0b90b;
-    // Room-local scale from the eased `lift` (0 at tier 0, ~0.22 at tier 3)
-    // to a visible additive alpha. Deliberately not a copy of the ramp
-    // itself — retuning this number changes only this canvas, never the
-    // theme vars block or the overlays that read `room_light` directly
-    // (KI-019's family).
-    const GLOW_LIFT_TO_ALPHA = 3;
+    // GLOW_COLOR lives in rules.js (shared with the three.js room).
+    // The lift-to-alpha scale (`GLOW_LIFT_TO_ALPHA`) and `glowAlpha` live in
+    // rules.js, shared with the three.js room (T10).
 
     // Built once, the moment the plate becomes ready (drawPlate, above) —
     // never inside the per-frame ticker. `applyGlow` runs ~60x/sec, and a
@@ -167,22 +166,6 @@ import { swellTick } from "./swell.js";
     // its measured bore and a little wider than the glass, clamped inside
     // the manifest rect the chart-overlap validator cleared. A rect with no
     // tube in it (none today) keeps one soft glow of its own size.
-    // How much wider than the glass its glow spreads.
-    const GLOW_SPREAD = 1.8;
-
-    function glowShapes(rect, tubes) {
-      const inside = tubes.filter((t) => t.x >= rect.x && t.x <= rect.x + rect.w);
-      if (!inside.length) {
-        return [{ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h }];
-      }
-      return inside.map((t) => {
-        const half = Math.min(t.width * GLOW_SPREAD / 2, t.x - rect.x, rect.x + rect.w - t.x);
-        const top = Math.max(rect.y, t.base_y - t.height - t.width / 2);
-        const bottom = Math.min(rect.y + rect.h, t.base_y + t.width / 2);
-        return { x: t.x, y: (top + bottom) / 2, w: 2 * half, h: bottom - top };
-      });
-    }
-
     // Built once, like softShadow's. The colour is baked into the texture, so
     // brightness is only ever the sprite's alpha (never a tint of the plate).
     // Across the tube the light peaks on the glass and falls to nothing at
@@ -242,7 +225,7 @@ import { swellTick } from "./swell.js";
     // .lift` directly — see the ticker's own call site for why.
     function applyGlow(lift) {
       if (!plateReady) return;   // no plate: nothing was ever built to light
-      const alpha = Math.min(1, lift * GLOW_LIFT_TO_ALPHA);
+      const alpha = glowAlpha(lift);
       for (const glow of glows) glow.alpha = alpha;
     }
 
@@ -253,12 +236,8 @@ import { swellTick } from "./swell.js";
     // phase and period — a shared clock would pulse the whole skyline in
     // unison, which reads as a fault rather than as a city.
     const AMBIENT_LIGHTS = (PLATE && PLATE.ambient_lights) || [];
-    // The floor of the fade: dim, not zero. Additive light at alpha 0 IS the
-    // plate's own painted light — correctly "off" — but never literal zero,
-    // so a light is never left fully unlit for the low point of its cycle
-    // either (a light that vanishes entirely reads as a rendering glitch,
-    // not a window that is briefly dark).
-    const AMBIENT_LIGHT_MIN_ALPHA = 0.12;
+    // The floor of the fade (AMBIENT_LIGHT_MIN_ALPHA) and the rule itself now
+    // live in rules.js, shared with the three.js room.
 
     // Built once, exactly like buildGlows/buildMonitorGraphics beside it —
     // never inside the per-frame ticker. Each light gets its own Graphics
@@ -277,10 +256,7 @@ import { swellTick } from "./swell.js";
 
     function buildAmbientLights() {
       ambientLightSprites = AMBIENT_LIGHTS
-        .filter((light) => (
-          light && /^#[0-9a-fA-F]{6}$/.test(light.colour || "")
-          && light.w > 0 && light.h > 0
-        ))
+        .filter(ambientLightValid)
         .map((light, i) => {
           // Snap the position, draw the MEASURED size (KI-075, the rule
           // `drawPillars` states): a snapped 6 drew 8 and bled lamp colour
@@ -292,8 +268,8 @@ import { swellTick } from "./swell.js";
           layers.plate.addChild(graphics);
           return {
             graphics,
-            period: light.period > 0 ? light.period : 4,
-            phase: rng32(i + 1)(),
+            period: ambientLightPeriod(light),
+            phase: ambientLightPhase(i),
           };
         });
     }
@@ -303,8 +279,7 @@ import { swellTick } from "./swell.js";
     function tickAmbientLights(t) {
       if (!plateReady) return;   // no plate: nothing was ever built to light
       for (const light of ambientLightSprites) {
-        const u = 0.5 + 0.5 * Math.sin((t / light.period + light.phase) * Math.PI * 2);
-        light.graphics.alpha = AMBIENT_LIGHT_MIN_ALPHA + (1 - AMBIENT_LIGHT_MIN_ALPHA) * u;
+        light.graphics.alpha = ambientLightAlpha(t, light.period, light.phase);
       }
     }
 

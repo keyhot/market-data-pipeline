@@ -55,7 +55,10 @@ def test_stale_bars_dim_instead_of_posing_as_the_present():
     CALL, and pin that the page does not re-derive it."""
     body = _world_source()
     draw = body.split("function drawCandles(")[1][:2000]
-    assert "staleAlpha(" in draw
+    # S24 detail B: the arithmetic moved into rules.js `candleLayout`, shared
+    # with the 3D room; drawCandles calls it, and it calls the rule.
+    assert "candleLayout(" in draw
+    assert "staleAlpha(" in function_source("rules.js", "candleLayout")
     assert "function staleAlpha(" in body
     assert "stale_after_seconds" not in draw, "the threshold is read, not restated"
 
@@ -141,6 +144,8 @@ def _monitor_driver(*, plate_ready: bool) -> str:
         + function_source("monitors.js", "isDrawable")
         + "\n"
         + function_source("monitors.js", "staleAlpha")
+        + "\n"
+        + function_source("rules.js", "candleLayout")
         + "\n"
         + function_source("monitors.js", "buildMonitorGraphics")
         + "\n"

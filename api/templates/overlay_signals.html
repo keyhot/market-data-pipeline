@@ -165,7 +165,7 @@
 
     async function refresh(symbol, settled) {
       const response = await fetch(`/signals/${symbol}?limit=30`);
-      if (!response.ok) { makeCell(symbol).stats.textContent = "no signals yet"; return; }
+      if (!response.ok) { await response.text(); makeCell(symbol).stats.textContent = "no signals yet"; return; }
       const { data } = await response.json();
       render(symbol, data, settled);
     }
@@ -183,7 +183,7 @@
     async function refreshNowPlaying() {
       try {
         const response = await fetch("/music/now-playing");
-        if (!response.ok) { np.classList.remove("on"); return; }
+        if (!response.ok) { await response.text(); np.classList.remove("on"); return; }
         const { data } = await response.json();
         // No bed running is a legitimate state, not an error: show nothing
         // rather than a stale or empty credit.

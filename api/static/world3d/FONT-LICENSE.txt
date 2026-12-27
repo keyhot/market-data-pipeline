@@ -1,0 +1,12 @@
+The letters in font.js
+======================
+
+What     The "misc-fixed" bitmap fonts of the X Window System: 4x6, 5x8, 6x13, 6x13B,
+         7x13B, 9x15B and 10x20, printable ASCII only.
+Source   Debian/Ubuntu package xfonts-base, /usr/share/fonts/X11/misc/*-ISO8859-1.pcf.gz;
+         upstream: X.Org, font-misc-misc.
+Licence  Public domain. Every one of the files used carries the notice
+         "Public domain font.  Share and enjoy."
+Changed  Turned from PCF into lists of pixels by tools/make_font.py. No pixel was moved.
+         The digits and m, w, M, W, N of the smallest (4x6) are drawn anew by this project,
+         because a 9 could not be told from a 3 (the table OWN in that file).

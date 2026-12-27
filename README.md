@@ -99,6 +99,7 @@ docker compose up -d --build        # starts Postgres, the API and the scheduler
 Then open:
 
 - <http://localhost:8000/world> for the room
+- <http://localhost:8000/world?renderer=three> for a real 3D room drawn as pixel art (three.js; experimental, the painted room stays the default). The setting is `WORLD_RENDERER` in `.env.example`; `WORLD_CLOSEUPS=off` stops its short cuts to close-ups.
 - <http://localhost:8000/charts?interval=1m> for the candlestick charts
 - <http://localhost:8000/dashboard> for the watchlist
 

@@ -62,7 +62,7 @@
     async function drawSignalMarkers(symbol, series, firstBarTime) {
       try {
         const r = await fetch(`/signals/${symbol}?limit=200&interval=${INTERVAL}`);
-        if (!r.ok) return;
+        if (!r.ok) { await r.text(); return; }
         const signals = (await r.json()).data.signals;
         series.setMarkers(signalMarkers(signals, firstBarTime));
       } catch (e) { /* the chart stands without markers */ }
@@ -80,7 +80,7 @@
       document.getElementById("grid").appendChild(panel);
 
       const r = await fetch(`/bars/${symbol}?limit=250&interval=${INTERVAL}`);
-      if (!r.ok) { title.textContent = `${symbol} — no bars`; return; }
+      if (!r.ok) { await r.text(); title.textContent = `${symbol} — no bars`; return; }
       const { data } = await r.json();
       const chart = LightweightCharts.createChart(chartEl, {
         layout: { background: { color: "#131722" }, textColor: "#d1d4dc" },

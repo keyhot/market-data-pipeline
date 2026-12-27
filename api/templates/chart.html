@@ -55,7 +55,7 @@
     async function drawSignalMarkers(series) {
       try {
         const r = await fetch(`/signals/${SYMBOL}?limit=200&interval=${INTERVAL}`);
-        if (!r.ok) return;
+        if (!r.ok) { await r.text(); return; }
         const signals = (await r.json()).data.signals;
         const markers = signals.map((s) => ({
           time: barTime(s.signal_timestamp),

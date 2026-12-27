@@ -7,6 +7,8 @@ The registry invariant (every KNOWN_EVENT_TYPES member has an entry) is
 enforced by test, mirroring the subset check in tests/unit/test_stream_events.py.
 """
 
+import math
+
 _FALLBACK = ("neutral", "idle")
 
 # event_type -> (mood, animation)
@@ -46,6 +48,19 @@ _STREAK_DIRECTIONS = {
     "up": ("eager", "lean"),
     "down": ("grim", "lean"),
 }
+
+# --- the 3D room only (Sprint 24 T33) ---------------------------------------
+# What a closed trade did to the money, by the sign of `swing_pct` (KI-123). The
+# PixiJS room keeps the one reaction above for every `trader_closed`: this table
+# reaches the 3D room on the event itself (world/room.py `stage_event`) and is
+# not in the registry the page's config carries.
+_TRADE_OUTCOMES = {
+    "gain": ("proud", "cheer"),
+    "loss": ("dejected", "slump"),
+}
+# The robot's face while it makes a guess, and before it knows how one came out.
+GUESS_MOOD = "focused"
+VERDICT_MOOD = "alert"
 
 
 # Every animation name the registry can emit (Sprint 14, B1). The renderer
@@ -95,6 +110,71 @@ def reaction_for(event_type: str, tier: int, payload: dict | None = None) -> dic
         "intensity": round((tier + 1) / 4, 2),
         "duration_ms": 800 + 400 * tier,
     }
+
+
+def trade_reaction(payload) -> dict | None:
+    """{mood, animation} for a closed trade that made or lost money, else None: the
+    registry's own reaction then holds. The number is `swing_pct`, what THIS close
+    did to the closed profit; `profit_pct` beside it is the running total of all
+    trades, and says nothing about the one that just closed."""
+    swing = payload.get("swing_pct") if isinstance(payload, dict) else None
+    if isinstance(swing, bool) or not isinstance(swing, (int, float)) \
+            or not math.isfinite(swing) or swing == 0:
+        return None
+    mood, animation = _TRADE_OUTCOMES["gain" if swing > 0 else "loss"]
+    return {"mood": mood, "animation": animation}
+
+
+def trader_moment(event_type: str, tier: int, payload) -> str | None:
+    """What the trader of the 3D room does about one event (S24 R3), or None:
+
+    * ``pleased`` / ``tense``: a closed trade made or lost money, by its own number.
+      Nothing else may show him glad or sorry about a trade. An unknown profit says
+      nothing, and neither does a milestone: it is passed on the way down too.
+    * ``tense``: a big fall, or prices jumping about more than ever.
+    * ``working``: he has opened a trade. ``look``: something big, neither good nor bad.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    if event_type == "trader_closed":
+        own = trade_reaction(payload)
+        if own is None:
+            return "look"
+        return "pleased" if own["mood"] == _TRADE_OUTCOMES["gain"][0] else "tense"
+    if event_type == "trader_opened":
+        return "working"
+    if event_type == "trader_milestone":
+        return "look"
+    if tier < 2:
+        return None
+    move = payload.get("return")
+    if event_type in ("big_move", "gap_open") and isinstance(move, (int, float)):
+        return "tense" if move < 0 else "look"
+    if event_type == "volatility_spike" and tier >= 3:
+        return "tense"
+    if event_type in ("big_move", "gap_open", "volatility_spike", "volume_anomaly",
+                      "streak"):
+        return "look"
+    return None
+
+
+# From here on a run of wrong guesses is a losing streak, and shows while it lasts.
+LOW_FROM = 3
+
+
+def cast_facts(state: dict) -> dict:
+    """How the two characters of the 3D room are between events: the robot's lasting
+    mood and how lively the market is, ``quiet``, ``normal`` or ``nervous``, which sets
+    what the trader does with his time. From the market and the robot alone: the trader
+    need not have traded for this."""
+    symbols = (state.get("symbols") or {}).values()
+    moods = {(data or {}).get("mood") for data in symbols}
+    market = ("nervous" if "panicked" in moods
+              else "normal" if moods & {"bullish", "bearish"} else "quiet")
+    model = state.get("model") or {}
+    low = (model.get("streak_outcome") == "loss"
+           and model.get("current_streak", 0) >= LOW_FROM)
+    robot = "dejected" if low else "anxious" if market == "nervous" else "calm"
+    return {"market": market, "robot": robot}
 
 
 def attach_reactions(state: dict) -> dict:

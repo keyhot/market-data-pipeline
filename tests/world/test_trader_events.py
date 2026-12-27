@@ -98,6 +98,37 @@ def test_closed_event_carries_the_pair_from_the_remembered_open():
     assert closed[0]["payload"]["pair"] == "ETH/USDT"
 
 
+def test_an_opened_trade_remembers_the_price_it_began_at():
+    def opened(**trade):
+        now = {"open_trades": [{**_trade(5), **trade}], "profit_closed_percent": 0.0}
+        return [diff_trader_state(before, now)[0]["payload"]
+                for before in ({}, {"profit_closed_percent": 0.0})]
+    assert all(p["open_rate"] == 96850.5 for p in opened(open_rate=96850.5))
+    for bad in ({}, {"open_rate": None}, {"open_rate": 0},
+                {"open_rate": 5.0, "is_short": True}):
+        assert all("open_rate" not in p for p in opened(**bad)), bad
+
+
+def test_the_book_knows_what_is_open_and_never_heard_is_not_none_open():
+    from world.trader_events import book_of
+
+    def row(kind, minute, **payload):
+        return {"event_type": kind, "payload": payload,
+                "occurred_at": f"2026-07-20T12:{minute:02d}:00+00:00"}
+    assert book_of([]) == {"seen": False, "open": [], "profit_pct": None}
+    rows = [row("trader_opened", 0, trade_id=1, pair="BTC/USDT", baseline=True),
+            row("trader_opened", 5, trade_id=2, pair="ETH/USDT", open_rate=3440.0)]
+    book = book_of(rows[::-1])
+    assert [t["pair"] for t in book["open"]] == ["ETH/USDT", "BTC/USDT"]
+    assert [t["baseline"] for t in book["open"]] == [False, True]
+    assert book["seen"] and book["profit_pct"] is None
+    rows += [row("trader_closed", 9, trade_id=2, profit_pct=-2.5),
+             row("trader_milestone", 9, profit_pct=-5.1)]
+    book = book_of(rows[::-1])
+    assert [t["pair"] for t in book["open"]] == ["BTC/USDT"]
+    assert book["profit_pct"] == -5.1
+
+
 def test_load_previous_returns_empty_on_a_cold_log(monkeypatch):
     """The deadlock hinge: an empty log yields {} (never observed). The first
     record_trader_events must still escape it via the baseline path."""
