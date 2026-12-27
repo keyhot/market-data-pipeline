@@ -321,6 +321,7 @@ SCENES: dict[str, dict] = {
 # sky (a zoneless time is the room's own clock), `sky_h` shifts the clock the QUIET weather
 # is drawn on (the weather is seeded per four hours, so this picks another
 # block; 0 keeps the lab's own clock, and a market storm or rain ignores it),
+# `moves` (per coin) bends the candles to what the events say and ends them at `prices`,
 # `calls` are the robot's open guesses as (symbol, direction, probability,
 # minutes ago). What each scene shows: calm = night, haze, no call (the reference);
 # bull = dusk, rain, up; tier3 = dawn, storm, down; losing = day, snow, up;
@@ -529,7 +530,31 @@ def scene_bars(name: str, symbol: str) -> list[dict] | None:
             "close": round(c, 2), "volume": 10.0 + i % 7,
         })
         price = c
+    if "moves" in spec:
+        bend_bars(out, spec.get("prices", PRICES)[symbol], spec["moves"].get(symbol, ()))
     return out
+
+
+def bend_bars(bars: list[dict], price: float, moves) -> None:
+    """Makes the candles tell what a scene's events say. `moves`: (from, to, percent), a
+    steady move between those two minutes before the last candle; the last one closes at
+    `price`, so that chart, trades and day all speak of the same money."""
+    ends = price / bars[-1]["close"]
+
+    def factor(age: float) -> float:
+        f = ends
+        for start, stop, percent in moves:
+            done = min(1.0, max(0.0, (start - age) / (start - stop)))
+            f *= (1 + percent / 100 * done) / (1 + percent / 100)
+        return f
+
+    for i, bar in enumerate(bars):
+        age = len(bars) - 1 - i
+        up = max(bar["open"], bar["close"])
+        over, under = bar["high"] - up, min(bar["open"], bar["close"]) - bar["low"]
+        o, c = bar["open"] * factor(age + 1), bar["close"] * factor(age)
+        bar.update(open=round(o, 2), close=round(c, 2), high=round(max(o, c) + over, 2),
+                   low=round(min(o, c) - under, 2))
 
 
 # --- the server --------------------------------------------------------------

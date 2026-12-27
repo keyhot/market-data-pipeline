@@ -1,14 +1,12 @@
 # README details
 
 This page holds the technical detail that used to sit in the top-level
-[README](../README.md). The text below is the previous README, unchanged except for
-relative links, the Testing section (corrected to match the current test guard) and a
-short section at the end on how the screenshots are made.
-Start with the README if you are new here.
+[README](../README.md). It is kept in step with the code; the measured numbers carry the
+date they were measured. Start with the README if you are new here.
 
 Contents: [what you're looking at](#what-youre-looking-at) |
 [why the record is public](#why-the-track-record-is-public) |
-[architecture](#architecture) | [running it](#running-it) | [the model](#the-model) |
+[the two rooms](#the-two-rooms) | [architecture](#architecture) | [running it](#running-it) | [the model](#the-model) |
 [reading the numbers](#reading-the-numbers) | [the stream](#the-stream) |
 [endpoints](#endpoints) | [configuration](#configuration) | [testing](#testing) |
 [what's not done yet](#whats-not-done-yet)
@@ -29,7 +27,7 @@ wins; this is version zero, and version zero's record stays in the log forever e
 
 ## What you're looking at
 
-A persistent room, rendered in PixiJS, with two inhabitants:
+A persistent room with two inhabitants:
 
 - **MODEL** — a LightGBM classifier that issues directional calls. Every prediction is
   written down *before* the outcome is known and resolved afterwards.
@@ -38,12 +36,49 @@ A persistent room, rendered in PixiJS, with two inhabitants:
   an opt-in service; when it isn't running, TRADER renders as dormant and the room is still
   complete.
 
-Around them: a candlestick chart, a live signal strip, and a scrolling world-event feed.
+Around them: candlestick charts, the model's record, and the latest world events.
 
 The register is a calm baseline that swells when the market does, then decays back. A
 director picks scenes and writes commentary from deterministic phrase banks keyed to event
-severity — **no LLM, no API cost**. The phrases match the events, the events come from the
+severity — **no LLM, no API cost**. The lines are in plain words ("Bitcoin", not
+"BTCUSDT"; "right" and "wrong"). The phrases match the events, the events come from the
 data, and the data is real.
+
+## The two rooms
+
+`/world` has two renderers. Both draw the same Python state: mood, size of an event, wording,
+weather and time of day are decided in `world/`, and the pages decide none of it.
+
+| | Painted room | 3D room |
+|---|---|---|
+| Setting | `WORLD_RENDERER=pixi` (default) | `WORLD_RENDERER=three`, or `?renderer=three` on the URL |
+| Drawn with | PixiJS 8.19.0 over one painted picture | three.js 0.188.0, real geometry drawn as pixel art |
+| Code | `api/static/world/` | `api/static/world3d/` |
+| Shown on the live stream | yes | not yet |
+
+Both libraries are served from this repo, never from a CDN.
+
+What the 3D room adds:
+
+- **Nine screens with live numbers.** Bitcoin and Ethereum candles with the model's open
+  guess drawn ahead of the last one; fear and greed; latest events; the model's last 100
+  guesses; the last 24 hours; today's swings against a usual day; bets lost in the last hour
+  (forced liquidations); the trader's practice trades. A screen with nothing to say says so.
+- **A robot and a trader who act.** The robot walks to a chart, points, and shows how a guess
+  went. The trader sits, watches, works, rests and tenses up. Lines appear in speech bubbles.
+- **A city in the window** with day, dusk, night and dawn, and weather. The hours are fixed
+  and run in `WORLD_TIMEZONE`.
+- **Close-ups**, 5 to 9 seconds long and at most 14% of any hour. `WORLD_CLOSEUPS=off` stops
+  them.
+
+If the 3D room fails to load, breaks, runs too slowly or finds no graphics card, the page
+goes to the painted room by itself and the reason is logged. If the API stops answering, the
+screens drop their old numbers after 150 seconds and fill again when it is back.
+
+The 3D room was run for two hours inside OBS on the project's own machine and settings. It
+held 30 frames a second and used 0.75 CPU cores, against 1.07 for the painted room. It has
+not been run for longer than three hours, together with the video encoder, or in front of a
+real newcomer.
 
 ## Why the track record is public
 
@@ -95,7 +130,8 @@ KI-035) rather than rounded into a nicer number.
   prediction   (pure fold)          scene + phrase       outages → events
       │             │                      │                     │
       └─► resolver ─┘                      ▼                     │
-          win/loss                  PixiJS room  /world          │
+          win/loss                  room  /world                 │
+                                    (PixiJS or three.js),        │
                                     overlays, charts             │
                                            │                     │
                                            ▼                     │
@@ -122,8 +158,14 @@ docker compose up -d --build        # Postgres + API + scheduler/ingester
 ./ops/smoke_test.sh                 # boots the stack and verifies it end to end
 ```
 
-The API lands on `http://localhost:8000`. Open `/world` for the room, `/charts` for the
-candlestick grid, `/dashboard` for the watchlist.
+The API lands on `http://localhost:8000`. Open `/world` for the painted room,
+`/world?renderer=three` for the 3D room, `/charts` for the candlestick grid, `/dashboard` for
+the watchlist.
+
+Three parts are opt-in Compose profiles: `--profile director` (scene switching and lines,
+needs OBS), `--profile trader` (the freqtrade dry-run sidecar, needs its own secrets in
+`.env`) and `--profile recorder` (records forced liquidations, which feed the "bets lost"
+screen). Without them the room still works; the screens they feed say that nothing is known.
 
 For development outside Docker:
 
@@ -211,10 +253,12 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `GET /stream/bars/{symbol}` | SSE: bars stored after connect |
 | `GET /stored/events/{symbol}/{type}`, `GET /stored/news/{symbol}` | Stored events and news |
 | `GET /world/events` | Stored world events (`limit`, `event_type`, `symbol`, `since`) |
-| `GET /world/state` | The log folded into current state — moods, tiers, reactions |
+| `GET /world/state` | The log folded into current state — moods, tiers, reactions. `?room=1` adds what only the 3D room shows |
 | `GET /stream/world/events` | SSE: world events stored after connect |
 | `GET /signals/{symbol}` | Model signals with outcomes and rolling accuracy |
-| `GET /world` | The room: PixiJS canvas, SSE-updated |
+| `GET /world` | The room, SSE-updated. `?renderer=pixi` or `three` picks which one, `?closeups=on` or `off` the 3D room's close-ups |
+| `POST /world/heartbeat` | Each room page reports that it is still drawing; `/health` shows the result |
+| `GET /music/now-playing` | The track the music bed is playing, with its credit |
 | `GET /chart/{symbol}`, `GET /charts`, `GET /dashboard` | Candlestick pages and watchlist |
 | `GET /overlay/signals`, `GET /overlay/events` | OBS browser sources |
 | `GET /standby` | The procedural card the watchdog cuts to on a real drop — makes no network requests, by design and by test |
@@ -228,8 +272,23 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `SCHEDULER_ENABLED` | off | Background watchlist ingestion; skip-logic reads the `ingestion_runs` table. |
 | `WS_INGEST_ENABLED` | off | Binance websocket 1m-kline ingester for crypto symbols. |
 | `SALIENCE_ENABLED` | on | Turn the bar stream into world events. |
-| `DIRECTOR_ENABLED` | off | Scene switching and commentary. |
+| `WORLD_RENDERER` | `pixi` | Which room `/world` serves: `pixi` (painted) or `three` (3D). `?renderer=` wins. |
+| `WORLD_CLOSEUPS` | on | 3D room only: short cuts to close-ups. `?closeups=` wins. |
+| `WORLD_TIMEZONE` | `UTC` | 3D room only: the clock of the window, an IANA name such as `America/New_York`. Everyone who watches can see it. |
+| `WORLD_TIME_OVERRIDE` | empty | 3D room only: pins the time of day for tests and screenshots. Leave it empty on air. |
+| `FEAR_GREED_ENABLED` | on | The fear and greed screen of the 3D room. `0` means no request goes out and the screen says "no reading today". |
+| `DIRECTOR_ENABLED` | on | Scene switching and commentary. The Compose service is opt-in (`--profile director`); `0` makes it exit at once. |
 | `DIRECTOR_MUTED` | off | Global mute — suppressed lines are counted, never logged. |
+
+An empty or unknown value for a room setting is logged and means the default. The rest of the
+settings (OBS, YouTube, music, voices, the trader) are in [`.env.example`](../.env.example).
+
+**Requests to other sites.** Prices come from Binance and Yahoo Finance. The 3D room shows the
+Crypto Fear & Greed Index from
+[alternative.me](https://alternative.me/crypto/fear-and-greed-index/), and names the source
+next to the number, as its terms ask. A background thread fetches it at most every 30 minutes,
+and only while a 3D room is asking for its facts. It sends no key and nothing about you beyond
+what any web request carries. The painted room never triggers it.
 
 Watchlist entries take an optional `market: crypto` (default `equity`). Equity jobs skip
 outside Mon–Fri 9:30–16:00 ET; crypto jobs run 24/7. Crypto uses public Binance REST and
@@ -243,14 +302,14 @@ candles.
 poetry run pytest
 ```
 
-856 tests, written test-first, including property-based tests on the state projection and
-mutation checks on the watchdog backoff and the director's rate limits. **No test touches
-the network** — providers, the OBS client, and the store are all injected seams. Integration
+About 4,300 tests (counted 2026-12-27), written test-first, including property-based tests on
+the state projection and mutation checks on the watchdog backoff and the director's rate
+limits. **No test touches the network** — providers, the OBS client, and the store are all injected seams. Integration
 tests under `tests/integration/` are opt-in (KI-106). They run only when
 `MDP_TEST_DATABASE_URL` names a throwaway Postgres (database `mdp_test_*`, port other than
 5432) and are skipped otherwise. `DATABASE_URL` and the `localhost:5432` default are never
-used. Some of them also need `POSTGRES_DISPOSABLE=1`. The 856 count above is from the
-previous README; `poetry run pytest --collect-only -q` gives the current number.
+used. Some of them also need `POSTGRES_DISPOSABLE=1`. `poetry run pytest --collect-only -q`
+gives the current number of tests.
 
 > Use `poetry run pytest`, not bare `pytest` — the latter resolves to the Anaconda base
 > environment and is missing dependencies.
@@ -259,8 +318,12 @@ previous README; `poetry run pytest --collect-only -q` gives the current number.
 
 Being candid:
 
-- **The stream is silent.** Piper TTS is wired in behind an injected runner and degrades to
-  silence when the binary is absent — which it currently is. No music bed either.
+- **The 3D room has not been on air.** It is in the code and tested, but it has not been
+  shown on the live stream. The painted room has.
+- **Sound needs files this repo does not hold.** The director can speak its lines with Piper
+  (local text-to-speech), but the program and its voices are installed by hand; without them
+  the lines are only shown. The music bed plays when `STREAM_AUDIO_DIR` points at the tracks
+  listed in `config/music_tracks.json`.
 - **There is no clip pipeline.** The world produces small moments worth cutting — a streak
   resolving, a volatility spike decaying — and nothing turns them into shorts.
 - **The model doesn't win yet.** The walk-forward backtest (253 folds, 2026-07-18 →
@@ -293,14 +356,11 @@ Being candid:
   a harness that billed fees per in-market bar rather than per position; both figures are
   superseded, and the record of that is in the vault rather than deleted.
 
-- **The room's loudest reaction is keyed to an uncalibrated number.** A resolved signal's
-  severity is `|p − 0.5| × 2`, doubled on a loss — and severity drives reaction amplitude,
-  rail colour, the tier swell, and the director's scene choice. But across those 50,200
-  predictions, realized P(up) is flat at **0.47–0.50 in every predicted bucket** and the
-  Brier skill score is **−0.35** — worse than predicting the base rate. So `p` carries no
-  information about being right, and the show currently reacts hardest to a confidence that
-  means nothing. Tracked as KI-041; the fix is to calibrate `p` or read it as a rank, not to
-  quietly turn the reaction down.
+- **The model's stated confidence means nothing yet.** Across those 50,200 predictions,
+  realized P(up) is flat at **0.47–0.50 in every predicted bucket** and the Brier skill score
+  is **−0.35** — worse than predicting the base rate. The room used to react hardest to that
+  number. It no longer does (KI-041, fixed): the size of a reaction to a judged guess now
+  follows how far the price really moved.
 
 ## Where the design docs live
 
@@ -311,12 +371,19 @@ contract), [`docs/postgres-schema-spike.md`](postgres-schema-spike.md), and
 
 ## How the README screenshots are made
 
-`tools/readme_shots.py` starts the real FastAPI app on `127.0.0.1:8765`, replaces every
-storage read with a seeded fake (a random-walk price series and made-up world events),
-and photographs `/world`, `/charts?interval=1m` and `/world?gallery=1` with headless Chrome
-through `tools/shoot.py`'s DevTools session. It removes `DATABASE_URL` from the
-environment and makes `storage.db.get_pool`, `psycopg.connect` and the pool constructor
-raise before the app is imported, so it cannot reach a database. The scheduler, the Binance
-ingester and CSV snapshots are switched off. The pictures show example data, not market
-data. Run `poetry run python tools/readme_shots.py` to regenerate `docs/images/`; it needs
-`google-chrome` on the path.
+```bash
+poetry run python tools/readme_shots.py                 # every picture in docs/images/
+poetry run python tools/readme_shots.py --only room-3d  # one of them
+```
+
+The pictures show example data, not market data. The two rooms are photographed with the room
+lab (`tools/room_lab.py`): it serves the real pages from memory, answers their questions with
+made-up scenes run through the real Python code, and holds the page's clock still, so two runs
+give the same picture. The 3D pictures are saved without loss at the size the room is drawn.
+`/charts?interval=1m` and `/world?gallery=1` run on the real FastAPI app on `127.0.0.1:8765`
+with every storage read replaced by a seeded fake. All of it goes through headless Chrome.
+
+The script removes `DATABASE_URL` from the environment and makes `core.db.pool.get_pool`,
+`psycopg.connect` and the pool constructor raise before the app is imported, so it cannot
+reach a database. The scheduler, the Binance ingester and CSV snapshots are switched off. It
+needs `google-chrome` on the path and a real graphics card; it refuses to draw without one.

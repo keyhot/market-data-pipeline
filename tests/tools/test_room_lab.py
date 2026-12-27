@@ -186,6 +186,26 @@ def test_bars_are_relative_to_the_fixed_instant_and_stale_ones_are_old():
     assert room_lab.scene_bars("calm", "BTCUSDT") == again
 
 
+def test_moves_bend_the_candles_and_end_them_at_the_price(monkeypatch):
+    spec = dict(room_lab.SCENES["calm"],
+                prices={"BTCUSDT": 92_640.0, "ETHUSDT": 3_318.0},
+                moves={"BTCUSDT": ((5, 2, -5.0),)})
+    monkeypatch.setitem(room_lab.SCENES, "bent", spec)
+    straight = [b["close"] for b in room_lab.scene_bars("calm", "BTCUSDT")]
+    bars = room_lab.scene_bars("bent", "BTCUSDT")
+    closes = [b["close"] for b in bars]
+    assert closes[-1] == 92_640.0
+    assert room_lab.scene_bars("bent", "ETHUSDT")[-1]["close"] == 3_318.0
+    fell = (closes[-3] / closes[-6]) / (straight[-3] / straight[-6]) - 1
+    assert abs(fell + 0.05) < 1e-6           # from 5 to 2 minutes before the end
+    before = closes[0] / closes[-6] - straight[0] / straight[-6]
+    assert abs(before) < 1e-6
+    for before, bar in zip([None, *bars], bars):
+        assert bar["low"] <= min(bar["open"], bar["close"])
+        assert bar["high"] >= max(bar["open"], bar["close"])
+        assert before is None or bar["open"] == before["close"]
+
+
 def test_scenes_are_repeatable():
     assert room_lab.scene_state("losing") == room_lab.scene_state("losing")
 

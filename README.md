@@ -5,11 +5,18 @@
 A 24/7 livestream where live Bitcoin and Ethereum prices drive a small pixel-art room, and a
 prediction model has to show its win/loss record in public.
 
-![The room: two candlestick screens, a robot (the MODEL), a person at the desk (the TRADER),
-and a status bar along the bottom](docs/images/hero-room.webp)
+![A dark pixel-art control room at dusk. A worn robot with a monitor for a head points at a
+Bitcoin chart that says "Robot's guess: up, 15 min left". A man in a desk chair says "Ethereum
+has gone up 9 times in a row!" Small screens show the robot's record, the last 24 hours and
+the trader's practice trades. A city stands in the window](docs/images/room-3d.webp)
 
-*Example data. The room page (`/world`) running on made-up prices and events. The art and the
-code are the real thing. Made offline with [`tools/readme_shots.py`](tools/readme_shots.py).*
+*Example data. The new 3D room on made-up prices and events. The art and the code are the real
+thing. Made offline with [`tools/readme_shots.py`](tools/readme_shots.py).*
+
+The robot is the model: it guesses, and its face shows how that went. The person is the
+trader, a separate program that trades with practice money. This 3D room is finished in the
+code but has not been on the live stream yet. Until then the page shows the older
+[painted room](#the-two-rooms) by default.
 
 > **Honest status.** The model loses money. Its walk-forward backtest returned **-63.3%**
 > while simply holding Bitcoin returned **+18.4%**. That number is published on purpose and
@@ -28,8 +35,8 @@ code are the real thing. Made offline with [`tools/readme_shots.py`](tools/readm
    be higher in 15 minutes and saves the guess first. Fifteen minutes later the guess is
    scored as a win or a loss in the log.
 5. **Show it.** The room page draws the current state from the log. A "director" picks scenes
-   and lines from fixed phrase banks (no LLM, no API cost). Streaming software (OBS)
-   broadcasts the page.
+   and says short lines in plain words from fixed phrase banks (no LLM, no API cost).
+   Streaming software (OBS) broadcasts the page.
 
 ```mermaid
 flowchart LR
@@ -42,17 +49,49 @@ flowchart LR
     G --> D
     W["Watchdog<br/>records outages"] --> D
     D --> H["project_state<br/>log folded into current state"]
-    H --> I["Room page /world"]
+    H --> I["Room page /world<br/>painted (default) or 3D"]
+    B --> I
     H --> J["Director<br/>scene and phrase"]
     I --> K["OBS"]
     J --> K
     K --> L["Livestream"]
 ```
 
-Because everything on screen is computed from the log, refreshing the page restores the same
+Because the state of the room is computed from the log, refreshing the page restores the same
 world, not a similar one. The fold function, `project_state()`, is property-tested for that.
 
-## What it looks like
+## The two rooms
+
+The same facts can be drawn in two ways. Python decides what happened, how big it was and what
+is said about it. The page only draws.
+
+**The 3D room** is real 3D geometry (three.js) drawn as pixel art. Nine screens carry live
+numbers. The city outside follows the hour and has its own weather, which turns to storm when
+the market does. When a guess is judged or something big happens, the picture can cut to a
+close-up for a few seconds.
+
+![Four moments of the 3D room. Top left: a clear day. Top right: a rainy night. Bottom left:
+red light after Bitcoin dropped 5 percent, the robot points at the fall and the trader leans
+forward, worried. Bottom right: a close-up of the smiling robot beside a chart stamped
+"RIGHT"](docs/images/room-3d-day.webp)
+
+*Example data. Day, rain at night, a top alert, and a close-up of a guess that was right.*
+
+**The painted room** (PixiJS, over one painted picture) is today's default. It is also the
+safety net: if the 3D room cannot start, is too slow or breaks, the page goes back to the
+painted room by itself.
+
+![The painted room: two candlestick screens, a small green robot saying "Ethereum has gone up
+9 times in a row!", four glass tubes, a person at the desk, and a status bar along the
+bottom](docs/images/room-painted.webp)
+
+*Example data. The painted room on the same made-up facts as the first picture.*
+
+To see the 3D room, open `/world?renderer=three`. To make it the default, set
+`WORLD_RENDERER=three` in `.env` and run `docker compose up -d api`; `pixi` brings the painted
+room back. `WORLD_CLOSEUPS=off` stops the close-ups.
+
+## More pages
 
 ![Two candlestick charts, BTCUSDT and ETHUSDT, with arrows showing the model's calls. Green
 arrows are wins, red are losses, grey are not resolved yet](docs/images/charts.webp)
@@ -60,28 +99,30 @@ arrows are wins, red are losses, grey are not resolved yet](docs/images/charts.w
 *Example data. The `/charts` page. Each arrow is one model call at the minute it was made.
 Green is a win, red is a loss, grey is still waiting for its 15 minutes to pass.*
 
-![A grid of the room's characters in eight moods, from elated to bearish](docs/images/cast.webp)
+![A grid of the painted room's characters in eight moods, from elated to bearish](docs/images/cast.webp)
 
-*Example data. The `/world?gallery=1` page. The same characters in each mood the room can
-show. The mood comes from recent events in the log.*
+*Example data. The `/world?gallery=1` page of the painted room, a design sheet. The first two
+rows are the robot and the trader in each mood they can show. The other three rows are older
+designs, kept to compare. The mood comes from recent events in the log.*
 
 ## What's inside
 
 | Folder | What it holds |
 |---|---|
-| `api/` | The FastAPI app, its routes, and the HTML pages (room, charts, overlays) with their JavaScript. |
-| `ingestion/` | Price, news and event providers (Binance REST and websocket, Yahoo Finance) and the fetchers that use them. |
-| `storage/` | Postgres access, the migration ledger, and optional CSV snapshots. |
+| `api/` | The FastAPI app, its routes, and the HTML pages (both rooms, charts, overlays) with their JavaScript. The painted room is in `static/world/`, the 3D room in `static/world3d/`. |
+| `core/` | What everything else shares: database connections and the migration ledger, the read and write functions the other folders call, logging, error types and the watchlist loader. |
+| `ingestion/` | Price, news and event providers (Binance REST and websocket, Yahoo Finance), the fetchers that use them, optional CSV snapshots, the fear and greed index, and an opt-in recorder of forced liquidations. |
+| `storage/` | The Postgres writers. Every write is an idempotent upsert, except the event log, which only grows. |
 | `scheduler/` | Timed background jobs that ingest the watchlist, plus market-hours rules. |
-| `world/` | The core idea: salience rules, event types, the resolver, `project_state()`, and the room's visual rules. |
+| `world/` | The core idea: salience rules, event types, the resolver, `project_state()`, and what both rooms show: moods, wording, weather and time of day. |
 | `model/` | LightGBM features, training, backtest and prediction, plus the research experiments. |
 | `stream/` | The live stream: `director/` (scene switching and commentary, optional text-to-speech), `broadcast/` (the YouTube Live lifecycle), `music/` (the music bed's credits manifest and player), `obs/` (OBS control, the scene spec and the stream-event writer), the watchdog and the uptime (soak) report. |
 | `ops/` | Alerting (rules, mailer, the timer runner), the nightly Postgres backup, the smoke test and the parity check. |
-| `schemas/` | Response and enum types shared by the API. |
-| `config/` | The watchlist, logging, the freqtrade dry-run config and music credits. |
+| `config/` | Data files only: the watchlist, the freqtrade dry-run config and music credits. |
 | `db/` | `init.sql`, the database schema, and `migrations/` (the `migrate_NNN.sql` files). |
 | `scripts/` | Research scripts and reports, the backfills, and one-file shims at the old paths the host timer and cron still run. |
-| `tools/` | Art and QA tools (scene capture, screenshot gates, the character sheet, the boot check), and the script that makes this README's screenshots. |
+| `director/`, `broadcast/` | One-file shims at old paths. The code is in `stream/`. |
+| `tools/` | Art and QA tools (the room lab for both rooms, scene capture, screenshot gates, the character sheet, the boot check), and the script that makes this README's screenshots. |
 | `tests/` | The offline test suite and the opt-in integration tests. |
 | `docs/` | Design docs that must stay next to the code, and the README images. |
 
@@ -98,12 +139,17 @@ docker compose up -d --build        # starts Postgres, the API and the scheduler
 
 Then open:
 
-- <http://localhost:8000/world> for the room
-- <http://localhost:8000/world?renderer=three> for a real 3D room drawn as pixel art (three.js; experimental, the painted room stays the default). The setting is `WORLD_RENDERER` in `.env.example`; `WORLD_CLOSEUPS=off` stops its short cuts to close-ups.
+- <http://localhost:8000/world> for the painted room
+- <http://localhost:8000/world?renderer=three> for the 3D room (it needs a browser with a
+  working graphics card)
 - <http://localhost:8000/charts?interval=1m> for the candlestick charts
 - <http://localhost:8000/dashboard> for the watchlist
 
 The scheduler container pulls public Binance and Yahoo Finance data. No API key is needed.
+The 3D room also shows the Crypto Fear & Greed Index from
+[alternative.me](https://alternative.me/crypto/fear-and-greed-index/), fetched at most every
+30 minutes and only while that room is open. `FEAR_GREED_ENABLED=0` turns it off.
+Two of its screens need optional services: the trader's trades and the lost bets.
 A new database has no memory yet, so the room fills in as events arrive. To give it a past,
 replay the same rules over 60 days of history:
 

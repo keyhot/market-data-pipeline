@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""Offline screenshots for the README, from example data.
+"""Offline screenshots for the README, from example data. One command, every picture.
 
-Runs the real FastAPI app and the real pages on a throwaway local port, with
-every storage read replaced by a seeded fake, and photographs them with the
-CDP session from tools/shoot.py. The numbers in the pictures are synthetic:
-a seeded random walk and made-up events. Caption them "example data".
+    room-3d      the 3D room (three.js), the whole view
+    room-3d-day  the same room in four moments, on one sheet
+    room-painted the painted room (PixiJS), today's default, on the same facts
+    charts       /charts
+    cast         /world?gallery=1
+
+The rooms are photographed with the room lab (tools/room_lab.py): its server,
+its fixed clock, and scenes of its kind (`SCENES` here), so two runs give the
+same picture. It needs a hardware GPU and refuses to draw without one. The
+other pages run on the real app on a throwaway local port, with every storage
+read replaced by a seeded fake. The numbers in the pictures are synthetic: a
+seeded random walk and made-up events. Caption them "example data".
 
 Nothing here can reach a database or the network:
 
@@ -14,7 +22,7 @@ Nothing here can reach a database or the network:
 * the scheduler, the Binance ingester and CSV snapshots are switched off;
 * the server binds 127.0.0.1:8765, not the stack's port 8000.
 
-    poetry run python tools/readme_shots.py --out docs/images
+    poetry run python tools/readme_shots.py [--only room-3d charts] [--out docs/images]
 """
 
 from __future__ import annotations
@@ -39,18 +47,254 @@ PORT = 8765
 BASE = f"http://127.0.0.1:{PORT}"
 SEED = 20261101
 BARS = 250
-SYMBOLS = {"BTCUSDT": 64_000.0, "ETHUSDT": 3_200.0}
+SYMBOLS = {
+    "BTCUSDT": 97_412.0,
+    "ETHUSDT": 3_421.5,
+}  # where each walk ends, as in the rooms
 SIGNAL_P_MIN = 0.52
 
 # name, path, viewport, seconds to wait after the page reports it has drawn
-SHOTS = [
-    ("hero-room", "/world", (1920, 960), 5.0),
+PAGES = [
     ("charts", "/charts?interval=1m", (1280, 800), 3.0),
     ("cast", "/world?gallery=1", (1920, 960), 5.0),
 ]
 WIDTH = 1280
 WEBP_QUALITY = 80
 MAX_BYTES = 400 * 1024
+
+
+def _event(i, minutes_ago, kind, severity, symbol, **payload) -> dict:
+    from tools.room_lab import _ev
+
+    return _ev(i, minutes_ago, kind, severity, payload, symbol=symbol)
+
+
+def room_scenes() -> dict[str, dict]:
+    """The README's scenes, in the shape of the room lab's own. Chart, events, trades
+    and the day's numbers agree: `moves` bends the candles to what the events say."""
+    btc, eth = "BTCUSDT", "ETHUSDT"
+    evening = [
+        _event(1, 600, "stream_started", 1.0, None),
+        _event(
+            2,
+            350,
+            "trader_opened",
+            1.0,
+            None,
+            trade_id=6,
+            pair="ETH/USDT",
+            open_rate=3404.0,
+        ),
+        _event(
+            3,
+            340,
+            "trader_opened",
+            1.0,
+            None,
+            trade_id=7,
+            pair="BTC/USDT",
+            open_rate=97800.0,
+        ),
+        _event(
+            4,
+            290,
+            "trader_closed",
+            1.2,
+            None,
+            trade_id=6,
+            pair="ETH/USDT",
+            profit_pct=0.46,
+        ),
+        _event(5, 130, "volume_anomaly", 4.0, eth, volume_zscore=4.8),
+        _event(
+            6,
+            95,
+            "signal_resolved",
+            9.0,
+            eth,
+            direction="down",
+            outcome="loss",
+            realized_return=0.0009,
+        ),
+        _event(
+            7,
+            71,
+            "trader_opened",
+            1.0,
+            None,
+            trade_id=8,
+            pair="ETH/USDT",
+            open_rate=3412.0,
+        ),
+        _event(
+            8,
+            44,
+            "signal_resolved",
+            9.0,
+            btc,
+            direction="up",
+            outcome="win",
+            realized_return=0.0012,
+        ),
+        _event(9, 21, "big_move", 5.0, btc, **{"return": 0.0021}, sigmas=5.4),
+        _event(10, 13, "streak", 7.0, eth, direction="up", bars=9),
+    ]
+    market = dict(
+        fear=(52, "Neutral", 6),
+        swing={btc: 1.0, eth: 1.0},
+        change={btc: 0.4, eth: -0.3},
+        wipe={"binance": (12_000.0, 8_000.0), "okx": (3_000.0, 2_000.0)},
+    )
+    usual = dict(
+        events=evening,
+        wins=49,
+        resolved=100,
+        calls=((btc, "up", 0.55, 9), (eth, "down", 0.56, 2)),
+        moves={
+            btc: ((59, 44, 0.23), (23, 20, 0.21)),
+            eth: ((110, 95, 0.075), (22, 13, 0.18)),
+        },
+        market=market,
+    )
+    drop = _event(20, 2, "big_move", 13.9, btc, **{"return": -0.05}, sigmas=13.9)
+    return {
+        "readme-usual": usual,
+        "readme-new-guess": dict(usual, calls=((eth, "down", 0.56, 2),)),
+        "readme-drop": dict(
+            usual,
+            events=[*evening, drop],
+            emit=[drop],
+            prices={btc: 92640.0, eth: 3318.0},
+            calls=((btc, "up", 0.55, 6),),
+            moves={
+                btc: ((59, 44, 0.23), (5, 2, -5.0)),
+                eth: ((110, 95, 0.075), (5, 2, -3.1)),
+            },
+            market=dict(
+                fear=(24, "Extreme Fear", 3),
+                before=41,
+                swing={btc: 2.6, eth: 1.9},
+                change={btc: -5.3, eth: -3.4},
+                wipe={"binance": (2_400_000.0, 90_000.0), "okx": (800_000.0, 20_000.0)},
+            ),
+        ),
+        "readme-judged": dict(
+            usual,
+            calls=((btc, "up", 0.55, 15),),
+            moves={
+                btc: ((59, 44, 0.23), (15, 0, 0.4)),
+                eth: ((110, 95, 0.075), (22, 13, 0.18)),
+            },
+        ),
+    }
+
+
+# Things that happen while the room is watched, in seconds after it has settled.
+NEW_GUESS = [
+    {"at": 1, "calls": [["BTCUSDT", "up", 0.55, 0], ["ETHUSDT", "down", 0.56, 2]]},
+    # A line of the director's own (stream/director/phrases.py, "streak").
+    {
+        "at": 14,
+        "event": {
+            "event_type": "commentary_spoken",
+            "symbol": None,
+            "payload": {
+                "character": "optimist",
+                "text": "Ethereum has gone up 9 times in a row!",
+            },
+        },
+    },
+]
+JUDGED = [
+    {
+        "at": 17,
+        "event": {
+            "event_type": "signal_resolved",
+            "severity": 28.0,
+            "payload": {"direction": "up", "outcome": "win", "realized_return": 0.0028},
+        },
+    },
+    {"at": 17.2, "calls": []},
+]
+# scene, hour, weather, script, seconds to wait, close-ups on
+WIDE = ("readme-new-guess", 19.3, "haze:0.4:0.2", NEW_GUESS, 16.5, False)
+MOMENTS = [
+    ("readme-usual", 13.0, "clear:0.2:0.1", None, 5, False),
+    ("readme-usual", 22.0, "rain:0.8:0.3", None, 5, False),
+    ("readme-drop", 7.0, "storm:0.9:0.7", None, 5, False),
+    ("readme-judged", 21.5, "clear:0.3:0", JUDGED, 24, True),
+]
+ROOMS = ("room-3d", "room-3d-day", "room-painted")
+
+
+def _moment(
+    lab, renderer: str, scene, hour, weather, script, seconds, closeups
+) -> bytes:
+    """The room `seconds` after it has settled, on the lab's fixed clock."""
+    from tools import room_lab
+
+    lab.server.hour, lab.server.weather = hour, room_lab.parse_weather(weather)
+    lab.server.script = script
+    lab.load(
+        room_lab.room_path(renderer) + f"&closeups={'on' if closeups else 'off'}",
+        freeze=True,
+        scene=scene,
+        emit=room_lab.scene_events(scene),
+        stops=[room_lab.FREEZE_FRAME + round(seconds * 30)],
+        emits=room_lab.emit_frames(script),
+    )
+    if not lab.wait("window.__lab && window.__lab.frozen === true", 120):
+        raise RuntimeError(f"{renderer}/{scene} never reached second {seconds}")
+    drawn = lab.eval("new URLSearchParams(location.search).get('renderer')")
+    if drawn != renderer:
+        raise SystemExit(f"REFUSED: {scene} fell back to {drawn}; nothing written")
+    time.sleep(0.4)
+    return lab.shot()
+
+
+def sheet(pngs: list[bytes], gutter: int = 8):
+    """Four pictures of the 3D room, two by two, each at the size it is really drawn
+    (960x480; the page shows every pixel as a 2x2 square), so nothing is smeared."""
+    from PIL import Image
+
+    out = Image.new("RGB", (1920 + gutter, 960 + gutter), (10, 12, 18))
+    for i, png in enumerate(pngs):
+        small = (
+            Image.open(io.BytesIO(png)).convert("RGB").resize((960, 480), Image.NEAREST)
+        )
+        out.paste(small, (i % 2 * (960 + gutter), i // 2 * (480 + gutter)))
+    return out
+
+
+def _take_rooms(names, out: Path) -> None:
+    from PIL import Image
+
+    from tools import room_lab
+
+    room_lab.SCENES.update(room_scenes())
+    with room_lab.Lab() as lab:
+        for name in names:
+            if name == "room-painted":
+                png = _moment(lab, "pixi", *WIDE)
+                _report(_to_webp(png, out / f"{name}.webp"))
+                continue
+            if name == "room-3d":
+                img = Image.open(io.BytesIO(_moment(lab, "three", *WIDE))).convert(
+                    "RGB"
+                )
+            else:
+                img = sheet([_moment(lab, "three", *m) for m in MOMENTS])
+            path = out / f"{name}.webp"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            img.save(path, "WEBP", lossless=True, quality=100, method=6)
+            _report(path)
+
+
+def _report(path: Path) -> None:
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise SystemExit(f"{path.name} is {size} bytes; over the cap")
+    print("wrote", path, size, "bytes")
 
 
 def _refuse_database() -> None:
@@ -79,10 +323,10 @@ def _now() -> datetime:
     return datetime.now(timezone.utc).replace(second=0, microsecond=0)
 
 
-def make_bars(symbol: str, start: float, rng: random.Random) -> list[dict]:
-    """A seeded random walk of 1m bars ending at the current minute."""
+def make_bars(end: float, rng: random.Random) -> list[dict]:
+    """A seeded random walk of 1m bars ending at the current minute and at `end`."""
     t0 = _now() - timedelta(minutes=BARS - 1)
-    price, out = start, []
+    price, out = 1.0, []
     for i in range(BARS):
         open_ = price
         close = open_ * (1 + rng.gauss(0.00002, 0.0006))
@@ -91,14 +335,17 @@ def make_bars(symbol: str, start: float, rng: random.Random) -> list[dict]:
         out.append(
             {
                 "timestamp": (t0 + timedelta(minutes=i)).isoformat(),
-                "open": round(open_, 2),
-                "high": round(high, 2),
-                "low": round(low, 2),
-                "close": round(close, 2),
+                "open": open_,
+                "high": high,
+                "low": low,
+                "close": close,
                 "volume": round(rng.uniform(5, 60), 3),
             }
         )
         price = close
+    for bar in out:
+        for key in ("open", "high", "low", "close"):
+            bar[key] = round(bar[key] * end / price, 2)
     return out
 
 
@@ -180,7 +427,7 @@ def _install_fakes() -> None:
     import api.routers.world as world
 
     rng = random.Random(SEED)
-    bars = {s: make_bars(s, start, rng) for s, start in SYMBOLS.items()}
+    bars = {s: make_bars(end, rng) for s, end in SYMBOLS.items()}
     signals = {s: make_signals(bars[s], rng) for s in SYMBOLS}
     events = make_events(rng)
 
@@ -261,8 +508,6 @@ def _to_webp(png: bytes, out: Path) -> Path:
         img = img.resize((WIDTH, round(img.height * WIDTH / img.width)), Image.LANCZOS)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, "WEBP", quality=WEBP_QUALITY, method=6)
-    if out.stat().st_size > MAX_BYTES:
-        raise SystemExit(f"{out.name} is {out.stat().st_size} bytes; over the cap")
     return out
 
 
@@ -299,10 +544,27 @@ def _capture(session, path: str, viewport: tuple[int, int], settle: float) -> by
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "images")
-    parser.add_argument("--only", nargs="*", help="shot names to take")
+    names = [*ROOMS, *(page[0] for page in PAGES)]
+    parser.add_argument(
+        "--only",
+        nargs="*",
+        choices=names,
+        default=names,
+        help="the pictures to take; default: all",
+    )
     args = parser.parse_args()
 
     _refuse_database()
+    rooms = [name for name in ROOMS if name in args.only]
+    if rooms:
+        _take_rooms(rooms, args.out)
+    pages = [page for page in PAGES if page[0] in args.only]
+    if pages:
+        _take_pages(pages, args.out)
+    return 0
+
+
+def _take_pages(pages, out: Path) -> None:
     _install_fakes()
 
     import uvicorn
@@ -325,18 +587,14 @@ def main() -> int:
     profile = Path(tempfile.mkdtemp(prefix="readme-shots-chrome-"))
     session = _Session(9333, profile)
     try:
-        for name, path, viewport, settle in SHOTS:
-            if args.only and name not in args.only:
-                continue
+        for name, path, viewport, settle in pages:
             png = _capture(session, path, viewport, settle)
-            out = _to_webp(png, args.out / f"{name}.webp")
-            print("wrote", out, out.stat().st_size, "bytes")
+            _report(_to_webp(png, out / f"{name}.webp"))
     finally:
         session.close()
         shutil.rmtree(profile, ignore_errors=True)
         server.should_exit = True
         thread.join(timeout=10)
-    return 0
 
 
 if __name__ == "__main__":
