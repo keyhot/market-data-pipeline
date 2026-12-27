@@ -90,12 +90,20 @@ def _path(url: str) -> str:
     return url.removeprefix("http://127.0.0.4:8000")
 
 
+@pytest.mark.parametrize(
+    "start, retry, env",
+    [
+        ("/world", "/world?three_retry=1", ""),     # what OBS opens, nothing set
+        (THREE_URL, RETRY_URL, "three"),
+    ],
+    ids=["nothing set", "three by name"],
+)
 @pytest.mark.parametrize("name", FAILURES)
-def test_every_failure_ends_in_pixi_with_the_server_set_to_three(name):
+def test_every_failure_ends_in_pixi_and_cannot_loop_back(name, start, retry, env):
     reason = FAILURES[name][0]
     assert reason in FALLBACK_REASONS
-    url, loads = THREE_URL, []
-    while PIXI_SCRIPTS not in get_page(url, env="three"):
+    url, loads = start, []
+    while PIXI_SCRIPTS not in get_page(url, env=env):
         loads.append(url)
         assert len(loads) <= 2, f"reload loop: {loads}"
         result = _break(name, url)
@@ -107,7 +115,7 @@ def test_every_failure_ends_in_pixi_with_the_server_set_to_three(name):
         if FAILURES[name][3]:
             assert result["good"] > 30, "it was to break after a good start"
         url = _path(result["nav"][0])
-    assert loads == ([THREE_URL] if reason in NO_RETRY else [THREE_URL, RETRY_URL])
+    assert loads == ([start] if reason in NO_RETRY else [start, retry])
     assert url == f"/world?renderer=pixi&renderer_fallback={reason}"
 
 

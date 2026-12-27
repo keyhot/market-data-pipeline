@@ -16,7 +16,7 @@ Not a CI test — needs Chrome and a running API, like ops/smoke_test.sh.
     python tools/check_world_boot.py              # all cases
     python tools/check_world_boot.py block        # one case
 
-Cases:
+Cases (the first four are the painted room's own, asked for as renderer=pixi):
   block      renderer 503s          -> 5 retries, then stops (the KI-045 shape)
   latethrow  renderer loads, boot
              throws after it        -> 5 retries, then stops. This is the
@@ -28,9 +28,9 @@ Cases:
                                        in the modules, so a graph that never
                                        loads is retried by the page's inline
                                        boot fallback instead.
-  three_modblock   WORLD_RENDERER=three and a world3d module 503s -> one
+  three_modblock   nothing set (3D, the default), a world3d module 503s -> one
                    `three_retry=1` load, then renderer=pixi&renderer_fallback=.
-  three_boot_throw WORLD_RENDERER=three and boot() throws -> the same ladder.
+  three_boot_throw nothing set and the 3D boot() throws -> the same ladder.
                    Both drive real Chrome on the GPU through tools/room_lab.py
                    (software WebGL would go to Pixi for a different reason).
   `WORLD_BOOT_API=lab` serves the four cases above from the worktree's own
@@ -71,7 +71,7 @@ LATE_THROW_JS = (
 
 
 def run_case(name, case, start=""):
-    world_html = urllib.request.urlopen(API + "/world").read().decode()
+    world_html = urllib.request.urlopen(API + "/world?renderer=pixi").read().decode()
     seen = []
 
     class Handler(BaseHTTPRequestHandler):

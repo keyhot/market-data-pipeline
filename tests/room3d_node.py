@@ -47,7 +47,7 @@ THREE_URL = "/world?renderer=three"
 
 
 def get_page(url: str = THREE_URL, *, env: str = "pixi") -> str:
-    """The page as served, with the server's own setting at `env`."""
+    """The page as served, with the server's own setting at `env` ("" is unset)."""
     with mock.patch.dict("os.environ", {"WORLD_RENDERER": env}):
         return TestClient(main.app).get(url).text
 

@@ -1,11 +1,13 @@
 # ruff: noqa: E501  (PIXI_SCRIPTS is page text kept verbatim)
 """Which renderer `/world` serves, and the script tags that go with it (S24 T3).
 
-Pixi is the default and stays the default: an unset, empty, unknown or
-mistyped value is Pixi, logged and never an error page,
-because this page is a Browser Source on air. The choice is made HERE, on the
-server, from a closed set of names; nothing the URL says is ever copied into
-the page, so there is nothing to escape.
+The 3D room (`three`) is the default: unset or empty means 3D. The painted room
+(`pixi`) is the way back, and the page a failing 3D room ends on. An unknown or
+mistyped value therefore means Pixi, not the default: nobody has to type
+anything to get 3D, so a typo is most likely somebody reaching for the way back.
+It is logged and never an error page, because this page is a Browser Source on
+air. The choice is made HERE, on the server, from a closed set of names; nothing
+the URL says is ever copied into the page, so there is nothing to escape.
 """
 
 import logging
@@ -27,6 +29,12 @@ FALLBACK_REASONS = (
     "slow",
 )
 
+DEFAULT_RENDERER = "three"
+UNKNOWN_RENDERER = "pixi"
+# Views only the painted room has (`api/static/world/boot.js`, `cast.js`): its design
+# sheets and test poses. A URL that asks for one and names no renderer means Pixi.
+PAINTED_ONLY_PARAMS = ("gallery", "anims", "swell", "style", "void")
+
 ENV_RENDERER = "WORLD_RENDERER"
 ENV_CLOSEUPS = "WORLD_CLOSEUPS"
 SWITCH = {"on": True, "1": True, "true": True, "yes": True,
@@ -34,10 +42,10 @@ SWITCH = {"on": True, "1": True, "true": True, "yes": True,
 
 
 @lru_cache(maxsize=64)
-def _say_unknown(name: str, value: str, source: str, default: str) -> None:
+def _say_unknown(name: str, value: str, source: str, used: str) -> None:
     """Once per wrong value, not once per page load; its repr, so a hostile value
     cannot forge a log line."""
-    logger.warning("unknown %s %r from the %s; using %s", name, value, source, default)
+    logger.warning("unknown %s %r from the %s; using %s", name, value, source, used)
 
 
 def _choose(
@@ -46,9 +54,10 @@ def _choose(
     default: str,
     query: str | None,
     env_value: str | None,
+    unknown: str,
 ) -> str:
     """Query beats env beats default. An empty value counts as unset; an
-    unknown one is logged (once) and answers the default, not the next source down: a typo in
+    unknown one is logged (once) and answers `unknown`, not the next source down: a typo in
     the URL must not quietly turn into whatever the environment says."""
     for source, raw in (("query", query), ("environment", env_value)):
         if raw is None or not raw.strip():
@@ -56,18 +65,31 @@ def _choose(
         value = raw.strip().lower()
         if value in allowed:
             return value
-        _say_unknown(name, raw[:40], source, default)
-        return default
+        _say_unknown(name, raw[:40], source, unknown)
+        return unknown
     return default
 
 
-def choose_renderer(query: str | None, env: Mapping[str, str]) -> str:
-    return _choose("renderer", RENDERERS, "pixi", query, env.get(ENV_RENDERER))
+def choose_renderer(
+    query: str | None,
+    env: Mapping[str, str],
+    params: Mapping[str, str] | None = None,
+) -> str:
+    """`params`: the page's whole query string, read only for `PAINTED_ONLY_PARAMS`.
+    A renderer named in the URL still wins over them."""
+    unnamed = query is None or not query.strip()
+    if unnamed and params and any(params.get(p) for p in PAINTED_ONLY_PARAMS):
+        return "pixi"
+    return _choose(
+        "renderer", RENDERERS, DEFAULT_RENDERER, query, env.get(ENV_RENDERER),
+        unknown=UNKNOWN_RENDERER,
+    )
 
 
 def choose_closeups(query: str | None, env: Mapping[str, str]) -> bool:
     """Whether the 3D room cuts to close-ups (S24 R5). On unless switched off."""
-    return SWITCH[_choose("closeups", tuple(SWITCH), "on", query, env.get(ENV_CLOSEUPS))]
+    return SWITCH[_choose("closeups", tuple(SWITCH), "on", query, env.get(ENV_CLOSEUPS),
+                          unknown="on")]
 
 
 def log_fallback(reason: str | None) -> None:
@@ -118,9 +140,9 @@ PIXI_SCRIPTS = "\n".join(
 # The import map is here because the vendored addons import the bare name
 # `three`; it must precede every module script. `world3d-fallback` is the ONE
 # failure ladder of the 3D page and needs no module to run: one reload of the
-# 3D room, then the Pixi page, asked for by name so `WORLD_RENDERER=three`
-# cannot send it back. In 3D all words are inside the room, so the Pixi page's text
-# over the picture is off (D227). The retry mark is never taken off the URL: clearing it
+# 3D room, then the Pixi page, asked for by name so neither the default nor
+# `WORLD_RENDERER=three` can send it back. In 3D all words are inside the room, so
+# the Pixi page's text over the picture is off (D227). The retry mark is never taken off the URL: clearing it
 # after a good start would let a room that dies later reload forever.
 THREE_SCRIPTS = """  <style>#banner, #speech, #nowband, #callout { display: none !important; }</style>
   <script type="importmap">

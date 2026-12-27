@@ -68,7 +68,7 @@ def _served_config_text() -> str:
 
     from api import main
 
-    page = TestClient(main.app).get("/world").text
+    page = TestClient(main.app).get("/world?renderer=pixi").text
     block = re.search(
         r'<script type="application/json" id="world-config">(.*?)</script>',
         page,

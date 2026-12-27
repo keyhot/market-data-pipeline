@@ -94,7 +94,7 @@ def test_a_watchlist_symbol_with_no_painted_tube_warns_at_startup(caplog):
     world_router.load_watchlist = lambda: _Watchlist()
     try:
         with caplog.at_level(_logging.WARNING):
-            client.get("/world")
+            client.get("/world?renderer=pixi")
     finally:
         world_router.load_watchlist = original
 
@@ -659,7 +659,7 @@ def test_the_rendered_page_is_valid_javascript():
     """
     # #42: the script is ES modules now; each is checked as a module (the
     # package.json makes node parse them as the browser does, strict ESM).
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     assert not re.findall(r"<script>(.*?)</script>", page, re.S), (
         "inline script is back"
     )

@@ -24,7 +24,7 @@ from world.plate import load_manifest
 
 
 def test_world_page_renders():
-    response = client.get("/world")
+    response = client.get("/world?renderer=pixi")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
 

@@ -36,9 +36,17 @@ def _warnings_for(monkeypatch, caplog, tmp_path, edit) -> list[str]:
     manifest = load_manifest(path)
     assert manifest is not None, "the edited manifest no longer loads at all"
     monkeypatch.setattr(world_router, "load_manifest", lambda: manifest)
-    with caplog.at_level(logging.WARNING, logger=main.logger.name):
-        assert client.get("/world").status_code == 200
-    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    # The 3D room is the default and falls back to the plate, so whichever room is
+    # served, a bad plate is said. Both pages must say the same.
+    said = []
+    for url in ("/world", "/world?renderer=pixi"):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger=main.logger.name):
+            assert client.get(url).status_code == 200
+        said.append([r.getMessage() for r in caplog.records
+                     if r.levelno >= logging.WARNING])
+    assert said[0] == said[1]
+    return said[0]
 
 
 def test_the_shipped_manifest_raises_no_warnings(monkeypatch, caplog, tmp_path):
@@ -87,7 +95,7 @@ def test_the_banner_copy_checked_is_the_copy_the_page_draws():
     prefix = world_router._banner_prefix(["BTCUSDT", "ETHUSDT"]) + " — "
     assert prefix == "Bitcoin & Ethereum, live — "
     assert copy.startswith(prefix)
-    page = " ".join(client.get("/world").text.split())
+    page = " ".join(client.get("/world?renderer=pixi").text.split())
     assert copy.removeprefix(prefix) in page
 
 

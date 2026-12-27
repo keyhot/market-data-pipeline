@@ -35,10 +35,10 @@ def test_frame_blank_detection(even_rgb, odd_rgb, blank):
 @pytest.mark.parametrize(
     "gate,expected",
     [
-        ("world", "http://localhost:8000/world"),
-        ("gallery", "http://localhost:8000/world?gallery=1"),
-        ("anims", "http://localhost:8000/world?anims=1"),
-        ("swell", "http://localhost:8000/world?swell=3"),
+        ("world", "http://localhost:8000/world?renderer=pixi"),
+        ("gallery", "http://localhost:8000/world?renderer=pixi&gallery=1"),
+        ("anims", "http://localhost:8000/world?renderer=pixi&anims=1"),
+        ("swell", "http://localhost:8000/world?renderer=pixi&swell=3"),
     ],
 )
 def test_target_url_maps_each_gate(gate, expected):

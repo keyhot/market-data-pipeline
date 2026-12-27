@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The looking glass — a screenshot of the room that cannot silently lie.
+"""The looking glass — a screenshot of the painted room that cannot silently lie.
 
 Aesthetics is the one thing no assertion grades, so an art sprint's real
 evidence is a picture. This produces one in ~15 seconds with no OBS, no docker
@@ -42,11 +42,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# The painted (PixiJS) room's surfaces, asked for by name: the 3D room is what `/world`
+# serves by default, and tools/room_lab.py is the tool that photographs it.
 GATES = {
-    "world": "/world",
-    "gallery": "/world?gallery=1",
-    "anims": "/world?anims=1",
-    "swell": "/world?swell=3",
+    "world": "/world?renderer=pixi",
+    "gallery": "/world?renderer=pixi&gallery=1",
+    "anims": "/world?renderer=pixi&anims=1",
+    "swell": "/world?renderer=pixi&swell=3",
 }
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parents[1] / "data" / "visual-qa"

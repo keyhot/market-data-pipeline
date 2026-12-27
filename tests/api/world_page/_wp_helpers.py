@@ -45,7 +45,7 @@ def _without_comments(js: str) -> str:
     return re.sub(r"//[^\n]*", "", js)
 
 
-def _world_source(path="/world", via=None):
+def _world_source(path="/world?renderer=pixi", via=None):
     """The served page plus every module it loads (#42), in evaluation order:
     one text, as the page was one file before the split. Each module is
     fetched from /static/world/ and must be served, so a content check here

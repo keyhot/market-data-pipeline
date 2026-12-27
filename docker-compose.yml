@@ -51,9 +51,10 @@ services:
       - "127.0.0.12:${API_PORT:-8000}:8000"
     environment:
       DEPLOY_ROLE: ${DEPLOY_ROLE:-dev}
-      # Which renderer /world serves: pixi (default) or three. An empty or
-      # unknown value is logged and means pixi; ?renderer= on the URL wins.
-      WORLD_RENDERER: ${WORLD_RENDERER:-pixi}
+      # Which room /world serves: three (3D, the default) or pixi (painted, the way
+      # back). Unset or empty means three; an unknown value is logged and means
+      # pixi; ?renderer= on the URL wins.
+      WORLD_RENDERER: ${WORLD_RENDERER:-three}
       # The 3D room's short cuts to close-ups: on (default) or off.
       WORLD_CLOSEUPS: ${WORLD_CLOSEUPS:-on}
       # The clock of the 3D room's window (IANA name), and a pin for tests.

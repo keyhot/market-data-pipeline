@@ -9,7 +9,7 @@ import re
 from datetime import datetime, timezone
 
 import pandas as pd
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
 from api.renderer_choice import (
@@ -184,7 +184,7 @@ def _json_for_script(value) -> str:
     )
 
 
-def _render_world_page(config: dict, renderer: str = "pixi") -> str:
+def _render_world_page(config: dict, renderer: str) -> str:
     html = _render_template("world.html", {_RENDERER_SLOT: scripts_for(renderer)})
     if html.count(_WORLD_CONFIG_SLOT) != 1:
         raise RuntimeError("world.html has no single slot for the JSON config block")
@@ -439,14 +439,17 @@ def _plate_warnings(manifest, symbols: list[str]) -> list[str]:
 
 @router.get("/world", response_class=HTMLResponse)
 def world_page(
+    request: Request,
     renderer: str | None = None,
     renderer_fallback: str | None = None,
     closeups: str | None = None,
 ):
     """The Living World room — a Browser Source for the world-focus scene.
 
-    `?renderer=pixi|three` (then `WORLD_RENDERER`, then pixi) picks the
-    renderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D
+    `?renderer=pixi|three` (then `WORLD_RENDERER`, then three) picks the
+    renderer; an unknown name means pixi, the way back. A view only the painted
+    room has (`?gallery=1`, `?anims=1`, `?swell=3`) is pixi unless the URL names
+    a renderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D
     room cuts to close-ups.
     No value is ever echoed into the page: each is mapped to a name from a closed
     set. `renderer_fallback` is only logged."""
@@ -461,7 +464,7 @@ def world_page(
     for problem in _plate_warnings(manifest, deduped):
         logger.warning("%s", problem)
     log_fallback(renderer_fallback)
-    chosen = choose_renderer(renderer, os.environ)
+    chosen = choose_renderer(renderer, os.environ, request.query_params)
     config = _world_config(deduped, manifest)
     if chosen == "three":
         config["renderer"] = {

@@ -625,7 +625,7 @@
       "header_params": [],
       "cookie_params": [],
       "body_params": [],
-      "request_param_name": null
+      "request_param_name": "request"
     },
     {
       "type": "APIRoute",

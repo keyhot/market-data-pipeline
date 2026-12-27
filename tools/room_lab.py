@@ -1112,10 +1112,10 @@ BROWSER_FAILURES = {
 
 
 def check_failure(case: str, out: Path) -> dict:
-    """Server set to `three`, a 3D module missing, boot throwing or the browser
+    """Nothing set, so `/world` is the 3D room: a 3D module missing, boot throwing or the browser
     failing (`BROWSER_FAILURES`): the page must end on the Pixi room after one 3D
     retry at most. Real time, real GPU."""
-    os.environ["WORLD_RENDERER"] = "three"
+    os.environ.pop("WORLD_RENDERER", None)
     rules = []
     if case in BROWSER_FAILURES:
         pass

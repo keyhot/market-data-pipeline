@@ -43,7 +43,7 @@ def test_the_page_loads_pixi_then_one_same_origin_module():
     CDN), so `PIXI` exists before any module runs; module scripts are deferred,
     so the entry runs after the config block and the whole body are parsed —
     where the inline script used to sit."""
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     with_src = [attrs for attrs, _ in _SCRIPT.findall(page) if "src=" in attrs]
     assert with_src == [
         ' src="/static/pixi-8.19.0.min.js"',
@@ -56,7 +56,7 @@ def test_no_script_stays_inline_but_the_config_block_and_the_boot_fallback():
     (#41) and the page must not fetch its own config; it is data, not code.
     The one inline code is the boot fallback, which must run when no module
     does (tested below); none of the room's code may drift back beside it."""
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     inline = [(attrs, body) for attrs, body in _SCRIPT.findall(page) if body.strip()]
     assert [attrs for attrs, _ in inline] == [
         ' type="application/json" id="world-config"',
@@ -90,7 +90,7 @@ def test_the_boot_fallback_retries_a_module_graph_that_never_ran(tmp_path):
     it on retryBoot's own `boot_retry` counter, backoff and cap, and stands
     down once main.js has run, so a boot() failure is never reloaded twice.
     `tools/check_world_boot.py modblock` drives it in Chrome."""
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     code = next(b for a, b in _SCRIPT.findall(page) if 'id="world-boot-fallback"' in a)
     backoff = json.loads(
         re.search(r"const RETRY_BACKOFF_MS = (\[[^\]]*\]);", _source("boot.js")).group(
@@ -235,7 +235,7 @@ def test_the_module_graph_links_and_evaluates_in_node(tmp_path):
     link-time SyntaxError and a binding read before its module ran is a
     ReferenceError, both fatal to the whole page. DOM and PIXI are stubbed; the
     config is the one /world serves."""
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     config = re.search(
         r'<script type="application/json" id="world-config">(.*?)</script>', page, re.S
     )

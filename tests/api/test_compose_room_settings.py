@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from api.renderer_choice import choose_renderer
 from ingestion import fear_greed
 from world.daylight import daylight_for
 
@@ -31,6 +32,13 @@ def test_the_list_here_is_the_documented_one():
 @pytest.mark.parametrize("name", NAMES)
 def test_the_api_service_passes_the_setting_on(name):
     assert re.fullmatch(rf"\$\{{{name}:-[^}}]*\}}", _passed_on()[name])
+
+
+def test_the_3d_room_is_what_compose_and_the_example_file_ask_for():
+    sent = re.search(r":-(.*)\}", _passed_on()["WORLD_RENDERER"]).group(1)
+    example = re.search(r"^WORLD_RENDERER=(.*)$",
+                        (ROOT / ".env.example").read_text(), re.M).group(1)
+    assert sent == example == "three" == choose_renderer(None, {})
 
 
 def test_what_compose_sends_for_an_unset_name_is_the_documented_default(monkeypatch):

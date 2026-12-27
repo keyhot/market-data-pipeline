@@ -379,7 +379,7 @@ def test_the_tier_scale_is_injected_rather_than_reinvented():
     from world.state import GENERIC_TIER_CUTS, tier_cuts
 
     for path in ("/world", "/overlay/events"):
-        body = _world_source(path) if path == "/world" else client.get(path).text
+        body = _world_source() if path == "/world" else client.get(path).text
         assert "__TIER_CUTS_JSON__" not in body, path
         assert "severity >= 8" not in body, f"{path} still keeps its own scale"
         if path == "/world":
@@ -432,7 +432,7 @@ def test_the_tier_function_is_injected_not_written_out_per_page():
     from world.state import severity_tier, tier_of_js
 
     for path in ("/world", "/overlay/events"):
-        body = _world_source(path) if path == "/world" else client.get(path).text
+        body = _world_source() if path == "/world" else client.get(path).text
         assert body.count("function tierOf") == 1, path
         assert "__TIER_OF_JS__" not in body, f"{path} never got the injection"
         if path == "/overlay/events":

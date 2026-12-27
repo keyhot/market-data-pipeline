@@ -108,7 +108,7 @@ def _served_config(body: str | None = None) -> dict:
         _config_text(
             body
             if body is not None
-            else world_page_source(page=client.get("/world").text)
+            else world_page_source(page=client.get("/world?renderer=pixi").text)
         )
     )
 
@@ -135,7 +135,7 @@ def _node(script: str, stdin: str | None = None):
 
 
 def test_the_page_carries_exactly_one_json_config_block():
-    body = world_page_source(page=client.get("/world").text)
+    body = world_page_source(page=client.get("/world?renderer=pixi").text)
     _config_text(body)  # asserts one block, with the right id
     block = body.index('id="world-config"')
     # An inline script runs while the document is still being parsed, so a block
@@ -162,7 +162,7 @@ def test_the_page_parses_the_block_once_and_no_old_token_is_left():
         "are the CSS theme block, the config block's own slot and the renderer "
         f"script slot: {sorted(tokens)}"
     )
-    body = world_page_source(page=client.get("/world").text)
+    body = world_page_source(page=client.get("/world?renderer=pixi").text)
     assert not re.search(r"__[A-Z_]+__", body), "a placeholder reached the served page"
 
 
@@ -271,11 +271,11 @@ HOSTILE = {
 
 def _hostile_body(monkeypatch) -> str:
     monkeypatch.setattr(visuals, "CHARACTER_COLORS", HOSTILE)
-    return world_page_source(page=client.get("/world").text)
+    return world_page_source(page=client.get("/world?renderer=pixi").text)
 
 
 def test_a_hostile_value_cannot_break_out_of_the_block(monkeypatch):
-    clean = world_page_source(page=client.get("/world").text)
+    clean = world_page_source(page=client.get("/world?renderer=pixi").text)
     body = _hostile_body(monkeypatch)
     text = _config_text(body)
     # The three characters that matter in a script context are never raw.
@@ -292,7 +292,8 @@ def test_a_value_that_looks_like_a_token_survives_substitution(monkeypatch):
     substituted LAST, so a value spelling a real token is data, not a slot."""
     hostile = {"__THEME_VARS__": "__WORLD_CONFIG__", "x": "__TIER_OF_JS__"}
     monkeypatch.setattr(visuals, "CHARACTER_COLORS", hostile)
-    config = _served_config(world_page_source(page=client.get("/world").text))
+    page = client.get("/world?renderer=pixi").text
+    config = _served_config(world_page_source(page=page))
     assert config["character_colors"] == hostile
 
 
@@ -323,7 +324,7 @@ def test_the_pages_const_lines_resolve_to_the_config_through_json_parse(
     body = (
         _hostile_body(monkeypatch)
         if hostile
-        else world_page_source(page=client.get("/world").text)
+        else world_page_source(page=client.get("/world?renderer=pixi").text)
     )
     lines = [
         line.strip()
@@ -364,7 +365,7 @@ def test_the_pages_const_lines_resolve_to_the_config_through_json_parse(
 
 
 def test_world_has_one_tier_function_and_it_is_page_code():
-    body = world_page_source(page=client.get("/world").text)
+    body = world_page_source(page=client.get("/world?renderer=pixi").text)
     assert body.count("function tierOf") == 1
     assert "const TIER_CUTS = WORLD_CONFIG.tier_cuts;" in body
     overlay = client.get("/overlay/events").text
@@ -373,7 +374,7 @@ def test_world_has_one_tier_function_and_it_is_page_code():
 
 @needs_node
 def test_the_pages_tier_function_agrees_with_the_server_rule():
-    body = world_page_source(page=client.get("/world").text)
+    body = world_page_source(page=client.get("/world?renderer=pixi").text)
     config = _served_config(body)
     probes = []
     for rule in [*tier_cuts(), "an_unlisted_rule"]:

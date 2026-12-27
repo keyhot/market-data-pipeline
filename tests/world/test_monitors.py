@@ -133,7 +133,7 @@ def _served_page() -> tuple[str, dict]:
     functions live under /static/world/ now), and the `monitor_rules` it
     carries."""
     client = TestClient(app)
-    body = client.get("/world").text
+    body = client.get("/world?renderer=pixi").text
     for name in world_modules():
         response = client.get(f"/static/world/{name}")
         assert response.status_code == 200, f"/static/world/{name} not served"

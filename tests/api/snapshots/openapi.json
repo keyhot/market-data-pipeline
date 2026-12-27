@@ -978,7 +978,7 @@
     },
     "/world": {
       "get": {
-        "description": "The Living World room \u2014 a Browser Source for the world-focus scene.\n\n`?renderer=pixi|three` (then `WORLD_RENDERER`, then pixi) picks the\nrenderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D\nroom cuts to close-ups.\nNo value is ever echoed into the page: each is mapped to a name from a closed\nset. `renderer_fallback` is only logged.",
+        "description": "The Living World room \u2014 a Browser Source for the world-focus scene.\n\n`?renderer=pixi|three` (then `WORLD_RENDERER`, then three) picks the\nrenderer; an unknown name means pixi, the way back. A view only the painted\nroom has (`?gallery=1`, `?anims=1`, `?swell=3`) is pixi unless the URL names\na renderer. `?closeups=on|off` (then `WORLD_CLOSEUPS`, then on): whether the 3D\nroom cuts to close-ups.\nNo value is ever echoed into the page: each is mapped to a name from a closed\nset. `renderer_fallback` is only logged.",
         "operationId": "world_page_world_get",
         "parameters": [
           {

@@ -97,7 +97,7 @@ def test_the_page_embeds_every_crypto_watchlist_symbol():
     state the projection produces for it."""
     from core.watchlist import load_watchlist
 
-    page = client.get("/world").text
+    page = client.get("/world?renderer=pixi").text
     expected = {
         spec.symbol.upper()
         for spec in load_watchlist().tickers
