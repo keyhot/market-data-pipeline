@@ -73,7 +73,7 @@ async def record_request_metrics(request: Request, call_next):
     return response
 
 
-# The renderer libraries (PixiJS, Lightweight Charts) are vendored here and
+# The renderer libraries (PixiJS, three.js, Lightweight Charts) are vendored here and
 # served same-origin rather than pulled from a CDN at page load. A CDN is a
 # third party in the ON-AIR path: on 2026-08-24 a transient unpkg edge response
 # arrived without an `Access-Control-Allow-Origin` header, the `crossorigin`

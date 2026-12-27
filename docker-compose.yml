@@ -56,8 +56,10 @@ services:
       WORLD_RENDERER: ${WORLD_RENDERER:-pixi}
       # The 3D room's short cuts to close-ups: on (default) or off.
       WORLD_CLOSEUPS: ${WORLD_CLOSEUPS:-on}
+      # The clock of the 3D room's window (IANA name), and a pin for tests.
       WORLD_TIMEZONE: ${WORLD_TIMEZONE:-UTC}
       WORLD_TIME_OVERRIDE: ${WORLD_TIME_OVERRIDE:-}
+      # The 3D room's fear and greed screen (alternative.me); 0 never calls out.
       FEAR_GREED_ENABLED: ${FEAR_GREED_ENABLED:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-market_data}:${POSTGRES_PASSWORD:-market_data}@postgres:5432/${POSTGRES_DB:-market_data}
       SCHEDULER_ENABLED: "false"

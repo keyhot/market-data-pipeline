@@ -92,8 +92,9 @@ def probe_content(config: WatchdogConfig, opener=None) -> dict:
     page = (renderer.get("pages") or {}).get(config.renderer_host)
     if page is None:
         # Absent is the literal KI-046 signature, not an unknown: the page
-        # registers its heartbeat *after* PixiJS boots, so a room that never
-        # rendered never posts a first beat and never appears in `pages`.
+        # registers its heartbeat *after* its renderer boots (either room), so
+        # one that never rendered never posts a first beat and never appears
+        # in `pages`.
         # Reading the fleet verdict here would let any other page vouch for a
         # shard that has never drawn a frame — blind to the whole bug. The
         # debounce carries the restart case: a beat arrives within 15s of the

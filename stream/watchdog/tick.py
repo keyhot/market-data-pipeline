@@ -255,7 +255,7 @@ def _check_renderer(
 ) -> list[tuple]:
     """KI-046: is the room actually reaching the screen? Pure.
 
-    A PixiJS page that throws during boot leaves a white frame, and nothing in
+    A room page that throws during boot leaves a white frame, and nothing in
     this project could see that: OBS reported `streaming: true` at a 0.007% drop
     ratio, `/health` was green, and two hours of blank video went out. The page
     now posts a heartbeat carrying a frame counter incremented inside its render

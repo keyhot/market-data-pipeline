@@ -85,7 +85,7 @@ fail() {
 trap 'rm -f "$PART"' EXIT
 
 # deployment_identity is excluded on purpose: it says whether a database is
-# dev or prod (storage/db.py's guard), which is a property of the HOST, not of
+# dev or prod (core/db/pool.py's guard), which is a property of the HOST, not of
 # the data. Carrying it in the dump would restore a laptop's 'dev' stamp onto
 # production. Each host gets its row from db/init.sql and is stamped once.
 if ! docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-market_data}" \
