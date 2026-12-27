@@ -23,7 +23,8 @@ PHRASES: dict[str, dict[str, dict[int, list[str]]]] = {
     "optimist": {
         "big_move": {
             1: [
-                "{symbol} just moved {sigmas:.0f} times its usual step. Now we're moving!",
+                "{symbol} just moved {sigmas:.0f} times its usual step. "
+                "Now we're moving!",
                 "There it goes! {symbol} moved {sigmas:.0f} times its usual step.",
             ]
         },
@@ -42,7 +43,10 @@ PHRASES: dict[str, dict[str, dict[int, list[str]]]] = {
             ]
         },
         "signal_resolved": {
-            1: ["The robot got another one right!", "The robot got {symbol} right. Nice."]
+            1: [
+                "The robot got another one right!",
+                "The robot got {symbol} right. Nice.",
+            ]
         },
         "model_losing_streak": {},  # the optimist shrugs off cold runs
         "stream_started": {0: ["We're live! Welcome in, everyone."]},
@@ -59,12 +63,20 @@ PHRASES: dict[str, dict[str, dict[int, list[str]]]] = {
     "statistician": {
         "big_move": {
             2: ["{symbol} moved {sigmas:.1f} times its usual step. That is notable."],
-            3: ["{sigmas:.1f} times the usual step on {symbol}. That is a very big one."],
+            3: [
+                "{sigmas:.1f} times the usual step on {symbol}. "
+                "That is a very big one.",
+            ],
         },
         "volatility_spike": {2: ["{symbol} is jumping around much more than usual."]},
         "gap_open": {},
         "volume_anomaly": {2: ["Far more {symbol} is being traded than usual."]},
-        "streak": {2: ["{symbol} went {direction} {bars} times in a row. That can still be luck."]},
+        "streak": {
+            2: [
+                "{symbol} went {direction} {bars} times in a row. "
+                "That can still be luck.",
+            ]
+        },
         "signal_resolved": {
             2: ["That guess was {outcome}. One more for the record."],
             3: ["That guess was {outcome}, and the price moved a lot."],
@@ -89,9 +101,17 @@ PHRASES: dict[str, dict[str, dict[int, list[str]]]] = {
         "broadcast_ended": {1: ["Broadcast ended. Public uptime stops accruing."]},
     },
     "anxious": {
-        "big_move": {2: ["{symbol} just moved {sigmas:.0f} times its usual step. I don't like it."]},
+        "big_move": {
+            2: [
+                "{symbol} just moved {sigmas:.0f} times its usual step. "
+                "I don't like it.",
+            ]
+        },
         "volatility_spike": {
-            1: ["It's getting choppy on {symbol}…", "Prices are swinging more and more. Hold on."],
+            1: [
+                "It's getting choppy on {symbol}…",
+                "Prices are swinging more and more. Hold on.",
+            ],
             2: ["This is really shaking now — {symbol} won't sit still."],
         },
         "gap_open": {
@@ -120,9 +140,16 @@ PHRASES: dict[str, dict[str, dict[int, list[str]]]] = {
             1: ["We just blinked out for a second… did you see that?"]
         },
         "trader_opened": {
-            1: ["The trader opened a practice trade on {symbol}. Do they know what they're doing?"]
+            1: [
+                "The trader opened a practice trade on {symbol}. "
+                "Do they know what they're doing?",
+            ]
         },
-        "trader_closed": {1: ["The trader closed a practice trade. Was that the right call?"]},
+        "trader_closed": {
+            1: [
+                "The trader closed a practice trade. Was that the right call?",
+            ]
+        },
         "trader_milestone": {},
         "broadcast_created": {},
         "broadcast_live": {},

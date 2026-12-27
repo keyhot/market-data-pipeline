@@ -1,9 +1,9 @@
 """Public interface of the world group (restructure P9, design section 5).
 
 Other groups import world through this module only. It re-exports the names they
-call today (the api routes and templates, the scheduler jobs, the soak report, the director) and
-holds no logic. The `light`, `monitors`, `reactions`, `text_layout` and `visuals`
-entries are the module objects themselves.
+call today (the api routes and templates, the scheduler jobs, the soak report, the
+director) and holds no logic. The `light`, `monitors`, `reactions`, `text_layout` and
+`visuals` entries are the module objects themselves.
 """
 
 from world import light, monitors, reactions, text_layout, visuals

@@ -95,7 +95,8 @@ def test_with_nothing_known_every_screen_says_so_and_none_shows_a_number():
     assert set(screens) == NAMES
     for name, screen in screens.items():
         assert screen["title"] and screen["quiet"], name
-        assert not re.search(r"\d", re.sub("(24|1) H(OURS)?", "", json.dumps(screen))), name
+        words = re.sub("(24|1) H(OURS)?", "", json.dumps(screen))
+        assert not re.search(r"\d", words), name
 
 
 def test_one_missing_source_leaves_the_others_alone():
