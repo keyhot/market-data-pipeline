@@ -290,7 +290,8 @@ LABEL_H = 34
 # front of the glass; the trader and the live feed stand still.
 _FREEZE_JS = """(()=>{const w=window.__world3d,p=w.picture(),c=w.cuts(),t=w.trader();
 const l=w.live(),r=w.robot();
-t.tick=()=>{};l.tick=()=>{};l.feel=()=>{};let cur='wide';const T=window.__T={view:'wide'};
+t.tick=()=>{};l.tick=()=>{};l.feel=()=>{};let cur='wide';
+const T=window.__T={view:'wide'};
 Object.defineProperty(c,'view',{get:()=>cur});
 c.tick=()=>{if(cur!==T.view){if(cur!=='wide')cur='wide';
 else{p.cue(T.view,[]);if(p.canCut(T.view))cur=T.view;}}return cur;};
