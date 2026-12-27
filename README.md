@@ -10,13 +10,13 @@ Bitcoin chart that says "Robot's guess: up, 15 min left". A man in a desk chair 
 has gone up 9 times in a row!" Small screens show the robot's record, the last 24 hours and
 the trader's practice trades. A city stands in the window](docs/images/room-3d.webp)
 
-*Example data. The new 3D room on made-up prices and events. The art and the code are the real
+*Example data. The 3D room on made-up prices and events. The art and the code are the real
 thing. Made offline with [`tools/readme_shots.py`](tools/readme_shots.py).*
 
 The robot is the model: it guesses, and its face shows how that went. The person is the
-trader, a separate program that trades with practice money. This 3D room is finished in the
-code but has not been on the live stream yet. Until then the page shows the older
-[painted room](#the-two-rooms) by default.
+trader, a separate program that trades with practice money. This 3D room is what the page
+shows by default. It is new and has not been on the live stream yet. An older
+[painted room](#the-two-rooms) takes over by itself if the 3D one cannot run.
 
 > **Honest status.** The model loses money. Its walk-forward backtest returned **-63.3%**
 > while simply holding Bitcoin returned **+18.4%**. That number is published on purpose and
@@ -49,7 +49,7 @@ flowchart LR
     G --> D
     W["Watchdog<br/>records outages"] --> D
     D --> H["project_state<br/>log folded into current state"]
-    H --> I["Room page /world<br/>painted (default) or 3D"]
+    H --> I["Room page /world<br/>3D (default) or painted"]
     B --> I
     H --> J["Director<br/>scene and phrase"]
     I --> K["OBS"]
@@ -65,7 +65,7 @@ world, not a similar one. The fold function, `project_state()`, is property-test
 The same facts can be drawn in two ways. Python decides what happened, how big it was and what
 is said about it. The page only draws.
 
-**The 3D room** is real 3D geometry (three.js) drawn as pixel art. Nine screens carry live
+**The 3D room** is the default. It is real 3D geometry (three.js) drawn as pixel art. Nine screens carry live
 numbers. The city outside follows the hour and has its own weather, which turns to storm when
 the market does. When a guess is judged or something big happens, the picture can cut to a
 close-up for a few seconds.
@@ -77,9 +77,9 @@ forward, worried. Bottom right: a close-up of the smiling robot beside a chart s
 
 *Example data. Day, rain at night, a top alert, and a close-up of a guess that was right.*
 
-**The painted room** (PixiJS, over one painted picture) is today's default. It is also the
-safety net: if the 3D room cannot start, is too slow or breaks, the page goes back to the
-painted room by itself.
+**The painted room** (PixiJS, over one painted picture) is the older one and the safety net:
+if the 3D room cannot start, is too slow or breaks, the page goes to the painted room by
+itself.
 
 ![The painted room: two candlestick screens, a small green robot saying "Ethereum has gone up
 9 times in a row!", four glass tubes, a person at the desk, and a status bar along the
@@ -93,9 +93,9 @@ bottom](docs/images/room-painted.webp)
 log: happy after a win, worried or alarmed when the market moves hard, sad after a loss,
 asleep when nothing is happening.*
 
-To see the 3D room, open `/world?renderer=three`. To make it the default, set
-`WORLD_RENDERER=three` in `.env` and run `docker compose up -d api`; `pixi` brings the painted
-room back. `WORLD_CLOSEUPS=off` stops the close-ups.
+To see the painted room, open `/world?renderer=pixi`. To go back to it for good, set
+`WORLD_RENDERER=pixi` in `.env` and run `docker compose up -d api`. `WORLD_CLOSEUPS=off` keeps
+the 3D room and stops its close-ups.
 
 ## More pages
 
@@ -139,9 +139,9 @@ docker compose up -d --build        # starts Postgres, the API and the scheduler
 
 Then open:
 
-- <http://localhost:8000/world> for the painted room
-- <http://localhost:8000/world?renderer=three> for the 3D room (it needs a browser with a
-  working graphics card)
+- <http://localhost:8000/world> for the 3D room (it needs a browser with a working graphics
+  card; without one the page shows the painted room)
+- <http://localhost:8000/world?renderer=pixi> for the painted room
 - <http://localhost:8000/charts?interval=1m> for the candlestick charts
 - <http://localhost:8000/dashboard> for the watchlist
 

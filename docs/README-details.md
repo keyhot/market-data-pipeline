@@ -49,12 +49,13 @@ data, and the data is real.
 `/world` has two renderers. Both draw the same Python state: mood, size of an event, wording,
 weather and time of day are decided in `world/`, and the pages decide none of it.
 
-| | Painted room | 3D room |
+| | 3D room | Painted room |
 |---|---|---|
-| Setting | `WORLD_RENDERER=pixi` (default) | `WORLD_RENDERER=three`, or `?renderer=three` on the URL |
-| Drawn with | PixiJS 8.19.0 over one painted picture | three.js 0.188.0, real geometry drawn as pixel art |
-| Code | `api/static/world/` | `api/static/world3d/` |
-| Shown on the live stream | yes | not yet |
+| Role | the default | the fallback and the way back |
+| Setting | nothing, or `WORLD_RENDERER=three` | `WORLD_RENDERER=pixi`, or `?renderer=pixi` on the URL |
+| Drawn with | three.js 0.188.0, real geometry drawn as pixel art | PixiJS 8.19.0 over one painted picture |
+| Code | `api/static/world3d/` | `api/static/world/` |
+| Shown on the live stream | not yet | yes |
 
 Both libraries are served from this repo, never from a CDN.
 
@@ -158,8 +159,8 @@ docker compose up -d --build        # Postgres + API + scheduler/ingester
 ./ops/smoke_test.sh                 # boots the stack and verifies it end to end
 ```
 
-The API lands on `http://localhost:8000`. Open `/world` for the painted room,
-`/world?renderer=three` for the 3D room, `/charts` for the candlestick grid, `/dashboard` for
+The API lands on `http://localhost:8000`. Open `/world` for the 3D room,
+`/world?renderer=pixi` for the painted room, `/charts` for the candlestick grid, `/dashboard` for
 the watchlist.
 
 Three parts are opt-in Compose profiles: `--profile director` (scene switching and lines,
@@ -256,7 +257,7 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `GET /world/state` | The log folded into current state — moods, tiers, reactions. `?room=1` adds what only the 3D room shows |
 | `GET /stream/world/events` | SSE: world events stored after connect |
 | `GET /signals/{symbol}` | Model signals with outcomes and rolling accuracy |
-| `GET /world` | The room, SSE-updated. `?renderer=pixi` or `three` picks which one, `?closeups=on` or `off` the 3D room's close-ups |
+| `GET /world` | The room, SSE-updated. `?renderer=pixi` or `three` picks which one (3D when nothing is said), `?closeups=on` or `off` the 3D room's close-ups |
 | `POST /world/heartbeat` | Each room page reports that it is still drawing; `/health` shows the result |
 | `GET /music/now-playing` | The track the music bed is playing, with its credit |
 | `GET /chart/{symbol}`, `GET /charts`, `GET /dashboard` | Candlestick pages and watchlist |
@@ -272,7 +273,7 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `SCHEDULER_ENABLED` | off | Background watchlist ingestion; skip-logic reads the `ingestion_runs` table. |
 | `WS_INGEST_ENABLED` | off | Binance websocket 1m-kline ingester for crypto symbols. |
 | `SALIENCE_ENABLED` | on | Turn the bar stream into world events. |
-| `WORLD_RENDERER` | `pixi` | Which room `/world` serves: `pixi` (painted) or `three` (3D). `?renderer=` wins. |
+| `WORLD_RENDERER` | `three` | Which room `/world` serves: `three` (3D) or `pixi` (painted, the way back). `?renderer=` wins. An unknown name means `pixi`. |
 | `WORLD_CLOSEUPS` | on | 3D room only: short cuts to close-ups. `?closeups=` wins. |
 | `WORLD_TIMEZONE` | `UTC` | 3D room only: the clock of the window, an IANA name such as `America/New_York`. Everyone who watches can see it. |
 | `WORLD_TIME_OVERRIDE` | empty | 3D room only: pins the time of day for tests and screenshots. Leave it empty on air. |
@@ -280,8 +281,10 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `DIRECTOR_ENABLED` | on | Scene switching and commentary. The Compose service is opt-in (`--profile director`); `0` makes it exit at once. |
 | `DIRECTOR_MUTED` | off | Global mute — suppressed lines are counted, never logged. |
 
-An empty or unknown value for a room setting is logged and means the default. The rest of the
-settings (OBS, YouTube, music, voices, the trader) are in [`.env.example`](../.env.example).
+An empty value for a room setting means the default. An unknown one is logged and means the
+default too, except for `WORLD_RENDERER`: nobody has to type anything to get the 3D room, so a
+mistyped name is taken as somebody reaching for the painted one. The rest of the settings (OBS,
+YouTube, music, voices, the trader) are in [`.env.example`](../.env.example).
 
 **Requests to other sites.** Prices come from Binance and Yahoo Finance. The 3D room shows the
 Crypto Fear & Greed Index from

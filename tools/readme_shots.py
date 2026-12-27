@@ -3,7 +3,7 @@
 
     room-3d      the 3D room (three.js), the whole view
     room-3d-day  the same room in four moments, on one sheet
-    room-painted the painted room (PixiJS), today's default, on the same facts
+    room-painted the painted room (PixiJS), the fallback, on the same facts
     charts       /charts
     robot-faces  the robot's nine faces, close up, on one sheet
 
