@@ -17,7 +17,6 @@ cutover date, since the exact boundary month is not worth pinning.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import io
 import zipfile
@@ -27,7 +26,7 @@ import pandas as pd
 
 OHLCV_COLUMNS = ("open", "high", "low", "close", "volume")
 _US_THRESHOLD = 10**14  # no real millisecond open_time exceeds this
-_FREQ = {"1d": "D", "1h": "h"}
+_FREQ = {"1d": "D", "1h": "h", "1m": "min"}
 
 
 def parse_klines(text: str) -> pd.DataFrame:
@@ -35,20 +34,21 @@ def parse_klines(text: str) -> pd.DataFrame:
     with float64 OHLCV columns, deduplicated (last wins) and sorted. Skips
     a leading header row (detected by content, not position) and blank
     lines."""
-    rows = []
-    for rec in csv.reader(io.StringIO(text)):
-        if not rec or not rec[0].strip().isdigit():
-            continue  # header row ("open_time,...") or a blank line
-        open_time = int(rec[0])
-        if open_time > _US_THRESHOLD:
-            open_time //= 1000  # microseconds -> milliseconds
-        stamp = pd.Timestamp(open_time, unit="ms", tz="UTC")
-        rows.append((stamp, *(float(v) for v in rec[1:6])))
-    frame = pd.DataFrame(rows, columns=["open_time", *OHLCV_COLUMNS])
-    frame = frame.set_index("open_time")
-    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+    columns = ["open_time", *OHLCV_COLUMNS]
+    if not text.strip():
+        raw = pd.DataFrame(columns=columns, dtype=str)
+    else:
+        raw = pd.read_csv(io.StringIO(text), header=None, usecols=range(6),
+                          names=columns, dtype=str)
+    is_row = raw["open_time"].str.strip().str.isdigit().fillna(False).astype(bool)
+    raw = raw[is_row]
+    open_time = raw["open_time"].astype("int64")
+    # microseconds -> milliseconds
+    open_time = open_time.where(open_time <= _US_THRESHOLD, open_time // 1000)
+    frame = raw[list(OHLCV_COLUMNS)].astype("float64")
+    frame.index = pd.DatetimeIndex(pd.to_datetime(open_time, unit="ms", utc=True))
     frame.index.name = None
-    return frame
+    return frame[~frame.index.duplicated(keep="last")].sort_index()
 
 
 def verify_checksum(content: bytes, checksum_text: str, filename: str) -> bool:

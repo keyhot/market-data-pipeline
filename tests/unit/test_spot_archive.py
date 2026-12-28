@@ -188,3 +188,15 @@ def test_coverage_hourly_grid():
     cov = coverage(frame, "1h", "2024-01-01 00:00", "2024-01-01 05:00")
     assert cov.loc[2024, "expected"] == 6
     assert cov.loc[2024, "missing"] == 1
+
+
+def test_coverage_minute_grid():
+    dates = pd.date_range("2024-01-01 00:00", "2024-01-01 00:09", freq="min", tz="UTC")
+    frame = _daily_frame([d.isoformat() for d in dates.delete([2, 3])])
+    cov = coverage(frame, "1m", "2024-01-01 00:00", "2024-01-01 00:09")
+    assert cov.loc[2024, ["expected", "missing"]].tolist() == [10, 2]
+
+
+def test_empty_text_gives_an_empty_frame():
+    assert parse_klines("").empty
+    assert parse_klines(_HEADER).empty

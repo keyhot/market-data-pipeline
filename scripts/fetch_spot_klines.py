@@ -14,6 +14,10 @@ return, volatility, trend signal or other performance statistic.
 
     poetry run python scripts/fetch_spot_klines.py
     poetry run python scripts/fetch_spot_klines.py --dest /path/to/klines --symbols BTCUSDT
+    poetry run python scripts/fetch_spot_klines.py --intervals 1m --start 2022-01 --end 2025-12
+
+Exits 1 when a month did not arrive or failed its checksum. `1m` is not in the
+default intervals: it is 60 times the 1h data, and E19 may not touch 2026.
 """  # noqa: E501
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEST = ROOT / "data" / "archive" / "binance_spot" / "klines"
 LISTING = {"BTCUSDT": "2017-08", "ETHUSDT": "2017-08"}
 INTERVALS = ("1d", "1h")
+CHOICES = (*INTERVALS, "1m")
 MONTHLY = ("https://data.binance.vision/data/spot/monthly/klines/"
            "{symbol}/{interval}/{symbol}-{interval}-{month}.zip")
 DAILY = ("https://data.binance.vision/data/spot/daily/klines/"
@@ -112,12 +117,15 @@ def _fetch_day(symbol: str, interval: str, day: pd.Period, dest: Path) -> str:
         DAILY.format(symbol=symbol, interval=interval, day=day_str), dest, name)
 
 
-def fetch(dest: Path, symbols: tuple[str, ...], intervals: tuple[str, ...]) -> None:
-    end = last_complete_month()
+def fetch(dest: Path, symbols: tuple[str, ...], intervals: tuple[str, ...],
+          start: pd.Period | None = None, end: pd.Period | None = None) -> list[str]:
+    """Fetches every month in range; returns the ones that are not on disk."""
+    end = end if end is not None else last_complete_month()
     jobs = []
     for symbol in symbols:
         for interval in intervals:
-            months = pd.period_range(LISTING[symbol], end, freq="M")
+            first = start if start is not None else LISTING[symbol]
+            months = pd.period_range(first, end, freq="M")
             for month in months:
                 jobs.append((symbol, interval, month))
     print(f"  {len(jobs)} monthly targets, through {end}", flush=True)
@@ -125,45 +133,51 @@ def fetch(dest: Path, symbols: tuple[str, ...], intervals: tuple[str, ...]) -> N
         outcomes = list(pool.map(
             lambda j: _fetch_month(j[0], j[1], j[2], dest / j[0] / j[1]), jobs))
     tally = pd.Series(outcomes).value_counts().to_dict()
-    failed = [f"{s}/{i}/{m}" for (s, i, m), o in zip(jobs, outcomes) if o == "missing"]
+    failed = [f"{s}/{i}/{m}: {o}" for (s, i, m), o in zip(jobs, outcomes)
+              if o in ("missing", "checksum-failed")]
     print(f"  outcomes: {tally}")
     if failed:
         print(f"  MISSING (no monthly or daily zip verified): {failed}")
+    return failed
 
 
-def report(dest: Path, symbols: tuple[str, ...], intervals: tuple[str, ...]) -> None:
+def report(dest: Path, symbols: tuple[str, ...], intervals: tuple[str, ...],
+           last: pd.Period | None = None) -> None:
     for symbol in symbols:
         for interval in intervals:
             frame = load_spot_klines(dest, symbol, interval)
             if frame.empty:
                 print(f"  {symbol} {interval}: no data on disk")
                 continue
-            end = last_complete_month().end_time
-            if interval == "1h":
-                end = end.floor("h")
-            else:
-                end = end.floor("D")
+            end = (last if last is not None else last_complete_month()).end_time
+            end = end.floor({"1m": "min", "1h": "h"}.get(interval, "D"))
             cov = coverage(frame, interval, frame.index[0], end)
             print(f"\n{symbol} {interval}: {len(frame):,} rows, "
                   f"{frame.index[0]} .. {frame.index[-1]}")
             print(cov.to_string())
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dest", type=Path, default=DEFAULT_DEST)
     parser.add_argument("--symbols", nargs="+", default=list(LISTING),
                         choices=list(LISTING))
     parser.add_argument("--intervals", nargs="+", default=list(INTERVALS),
-                        choices=list(INTERVALS))
+                        choices=list(CHOICES))
+    parser.add_argument("--start", type=lambda m: pd.Period(m, "M"),
+                        help="first month, YYYY-MM (default: the listing month)")
+    parser.add_argument("--end", type=lambda m: pd.Period(m, "M"),
+                        help="last month, YYYY-MM (default: the last full month)")
     parser.add_argument("--report-only", action="store_true",
                         help="skip fetching, just print coverage for what's on disk")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     symbols, intervals = tuple(args.symbols), tuple(args.intervals)
+    failed = []
     if not args.report_only:
-        fetch(args.dest, symbols, intervals)
-    report(args.dest, symbols, intervals)
+        failed = fetch(args.dest, symbols, intervals, args.start, args.end)
+    report(args.dest, symbols, intervals, args.end)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
