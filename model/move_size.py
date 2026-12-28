@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LogisticRegression
 
 HORIZON = 15                        # minutes ahead, and the length of one move
 MOVES = 672                         # non-overlapping moves in seven days
@@ -101,6 +100,9 @@ def hour_of_week(stamps: pd.DatetimeIndex) -> np.ndarray:
 
 def fit_rule(rows: pd.DataFrame) -> dict:
     """The rule without its gate, fitted on every row that has an answer."""
+    # Here, not at the top: guessing needs no sklearn, and the image has none.
+    from sklearn.linear_model import LogisticRegression
+
     rows = rows.dropna(subset=["usual", *INPUTS, "big"])
     big = rows["big"].to_numpy()
     share = pd.Series(big).groupby(hour_of_week(rows.index)).mean()

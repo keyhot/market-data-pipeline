@@ -223,6 +223,30 @@ CREATE TABLE IF NOT EXISTS kraken_fold_state (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Sprint 25 T6 (db/migrations/migrate_020.sql): the hidden run of the "big or quiet"
+-- rule. One row per coin and minute asked; written once, answered once. Kept apart
+-- from `signals` so that nothing on air can read it.
+CREATE TABLE IF NOT EXISTS size_guesses (
+    symbol          TEXT             NOT NULL,
+    guess_timestamp TIMESTAMPTZ      NOT NULL,   -- open time of the newest 1m bar
+    rule_version    TEXT             NOT NULL,   -- model/move_size_rules.json
+    horizon_minutes INTEGER          NOT NULL,
+    chance_big      DOUBLE PRECISION NOT NULL CHECK (chance_big BETWEEN 0 AND 1),
+    cutoff          DOUBLE PRECISION NOT NULL,   -- confident when |chance - 0.5| >= cutoff
+    usual           DOUBLE PRECISION NOT NULL CHECK (usual > 0),  -- the threshold, a return
+    close           DOUBLE PRECISION NOT NULL,   -- usual * close is the dollar line
+    confident       BOOLEAN          NOT NULL,
+    published       BOOLEAN          NOT NULL,   -- confident, and no earlier one still open
+    created_at      TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    resolved_at     TIMESTAMPTZ,
+    move            DOUBLE PRECISION,            -- the size of the move that came
+    big             BOOLEAN,                     -- move > usual; a tie is quiet
+    PRIMARY KEY (symbol, guess_timestamp, rule_version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_size_guesses_unresolved
+    ON size_guesses (guess_timestamp) WHERE resolved_at IS NULL;
+
 -- KI-091: the migration ledger. Which db/migrations/migrate_NNN.sql a database has,
 -- RECORDING ONLY: nothing applies a migration, and the app only reads this
 -- (storage/migrations.py logs a warning at startup for any migrate_NNN.sql on
@@ -239,5 +263,5 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 INSERT INTO schema_migrations (version) VALUES
     ('009'), ('012'), ('013'), ('014'), ('015'), ('016'), ('017'), ('018'),
-    ('019')
+    ('019'), ('020')
 ON CONFLICT (version) DO NOTHING;

@@ -15,6 +15,7 @@ from scheduler.repo import latest_success_times, record_ingestion_run
 from world.public import salience_enabled, trader_mirror_enabled
 
 SCHEDULER_ENABLED_ENV = "SCHEDULER_ENABLED"
+SIZE_SHADOW_ENABLED_ENV = "SIZE_SHADOW_ENABLED"
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +33,22 @@ MISFIRE_GRACE_SECONDS = 60
 # immediately" for practical purposes (12 jobs finish starting in 11 s).
 START_STAGGER_SECONDS = 1
 
+# The hidden size jobs run every minute, the first one at this second. A closed 1m
+# bar is stored about 0.3 s after its minute, so it is there and only just over.
+SIZE_JOB_SECOND = 5
+
+
+def _env_on(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
+
 
 def scheduler_enabled() -> bool:
-    raw = os.environ.get(SCHEDULER_ENABLED_ENV, "")
-    return raw.strip().lower() in {"1", "true", "yes"}
+    return _env_on(SCHEDULER_ENABLED_ENV)
+
+
+def size_shadow_enabled() -> bool:
+    """The hidden "big or quiet" run (Sprint 25 T6); off unless asked for."""
+    return _env_on(SIZE_SHADOW_ENABLED_ENV)
 
 
 class SchedulerService:
@@ -122,6 +135,15 @@ class SchedulerService:
                 watchlist.interval_seconds,
             )
 
+        # Last, so that the jobs above keep their first fires.
+        if size_shadow_enabled() and postgres_write_enabled():
+            coins = [symbol for symbol, market in predict_specs if market == "crypto"]
+            hidden = [(f"size_guess:{coin}:1m", jobs.run_size_guess_job, (coin,))
+                      for coin in coins]
+            hidden.append(("size_judge:1m", jobs.run_size_judge_job, ()))
+            for i, (job_id, func, args) in enumerate(hidden):
+                self._add_job(job_id, func, args, 60, second=SIZE_JOB_SECOND + i)
+
         # One worker per job. Each job has max_instances=1, so at most
         # len(self._job_ids) runs are in flight and none ever queues for a
         # worker (APScheduler's default pool of 10 left the 11th and 12th job
@@ -161,11 +183,23 @@ class SchedulerService:
             logger.info("Scheduler stopped")
 
     def _add_job(
-        self, job_id: str, func: Callable, args: tuple, interval_seconds: int
+        self, job_id: str, func: Callable, args: tuple, interval_seconds: int,
+        second: int | None = None,
     ) -> None:
-        stagger = len(self._job_ids) * START_STAGGER_SECONDS
+        """`second` pins the first fire to that second of the minute. Such a job is
+        safe to run again at once, so the restart guard is not used for it."""
+        now = datetime.now(UTC)
+        if second is None:
+            # First run at startup instead of waiting a full interval, spread by
+            # START_STAGGER_SECONDS per job.
+            stagger = len(self._job_ids) * START_STAGGER_SECONDS
+            first = now + timedelta(seconds=stagger)
+            self._startup_pending.add(job_id)
+        else:
+            first = now.replace(second=second, microsecond=0)
+            if first <= now:
+                first += timedelta(minutes=1)
         self._job_ids.append(job_id)
-        self._startup_pending.add(job_id)
         self._scheduler.add_job(
             self._run_job,
             trigger=IntervalTrigger(seconds=interval_seconds),
@@ -174,9 +208,7 @@ class SchedulerService:
             coalesce=True,
             max_instances=1,
             misfire_grace_time=MISFIRE_GRACE_SECONDS,
-            # First run at startup instead of waiting a full interval, spread
-            # by START_STAGGER_SECONDS per job.
-            next_run_time=datetime.now(UTC) + timedelta(seconds=stagger),
+            next_run_time=first,
         )
 
     def _run_job(self, job_id: str, func: Callable, args: tuple) -> None:

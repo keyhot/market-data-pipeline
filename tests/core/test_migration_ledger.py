@@ -115,6 +115,7 @@ class TestOnDiskVersions:
             "017",
             "018",
             "019",
+            "020",
         ]
 
     def test_the_default_scan_dir_is_db_migrations_and_scripts_holds_none(self):

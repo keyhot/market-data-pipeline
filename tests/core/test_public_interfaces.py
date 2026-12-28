@@ -60,7 +60,12 @@ DEFINING = {
         "trader_book": "world.trader_events",
         "trader_mirror_enabled": "world.trader_events",
     },
-    "model": {"NoModelArtifact": "model.predict", "predict": "model.predict"},
+    "model": {
+        "NoModelArtifact": "model.predict",
+        "predict": "model.predict",
+        "guess_size": "model.size_shadow",
+        "judge_sizes": "model.size_shadow",
+    },
     "scheduler": {
         "scheduler_enabled": "scheduler.service",
         "start_worker": "scheduler.worker",

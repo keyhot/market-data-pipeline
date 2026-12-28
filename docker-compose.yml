@@ -95,6 +95,9 @@ services:
       FREQTRADE_USERNAME: ${FREQTRADE_USERNAME:-worldwatcher}
       FREQTRADE_PASSWORD: ${FREQTRADE_PASSWORD:-}
       TRADER_MIRROR_ENABLED: ${TRADER_MIRROR_ENABLED:-1}
+      # The hidden "big or quiet" run: a guess a minute into its own table, shown
+      # nowhere. Needs db/migrations/migrate_020.sql. 0 stops it.
+      SIZE_SHADOW_ENABLED: ${SIZE_SHADOW_ENABLED:-1}
     volumes:
       # Model artifacts are trained on the host (python -m model.train);
       # the mount means retraining needs no image rebuild.

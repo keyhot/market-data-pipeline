@@ -22,6 +22,7 @@ _counts = {
     "corporate_events": 0,
     "news_items": 0,
     "signals": 0,
+    "size_guesses": 0,
     "errors": 0,
 }
 

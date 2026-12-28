@@ -142,6 +142,23 @@ def run_trader_mirror_job() -> dict:
     return result
 
 
+def run_size_guess_job(symbol: str) -> dict:
+    """The hidden "big or quiet" run (Sprint 25 T6): ask once, store the row."""
+    from model.public import guess_size
+
+    result = guess_size(symbol)
+    if result.get("held"):
+        logger.info("Size guess held", extra={"symbol": symbol, **result})
+    return result
+
+
+def run_size_judge_job() -> dict:
+    """Answer the hidden guesses whose fifteen minutes are over."""
+    from model.public import judge_sizes
+
+    return judge_sizes()
+
+
 def run_inference_job(
     symbol: str, interval: str = "1m", market: str = "crypto"
 ) -> dict:
