@@ -1,5 +1,7 @@
 """The replay check of the hidden run (Sprint 25 T7, E19 amendment 1)."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -141,3 +143,37 @@ def test_the_read_happens_once(tmp_path):
     done.write_text("{}")
     with pytest.raises(SystemExit, match="already read"):
         check.read(done)
+
+
+def test_the_whole_read_from_stored_rows_to_a_result(tmp_path, monkeypatch):
+    # The real read happens once, so its first full run is here.
+    n = ms.HISTORY_BARS + 12 * 1440
+    rng = np.random.default_rng(5)
+    index = pd.date_range(START, periods=n, freq="1min")
+    bars = pd.DataFrame(
+        {"close": 50_000 * np.exp(np.cumsum(rng.normal(0, 4e-4, n))), "volume": 1.0,
+         "written": index + pd.Timedelta("61s")}, index=index)
+    table = ms.table(bars).dropna(subset=["usual", *ms.INPUTS])
+    chance = ms.chance_big(table, RULE)
+    rows = pd.DataFrame({"chance_big": chance, "usual": table["usual"],
+                         "big": table["big"], "published": False,
+                         "created": table.index + pd.Timedelta("65s")})
+    rows.iloc[ms.published(rows.index, chance, RULE["cutoff"]),
+              rows.columns.get_loc("published")] = True
+    coins = {"BTCUSDT": (rows, bars, RULE), "ETHUSDT": (rows, bars, RULE)}
+    monkeypatch.setattr(check, "load_all", lambda: coins)
+    out = tmp_path / "e19_shadow.json"
+    result = check.read(out)
+    assert json.loads(out.read_text()) == result
+    assert result["days"] == [f"2026-12-{d:02d}" for d in range(9, 19)]
+    for part in result["coins"].values():
+        assert part["replay"]["same"] and part["minutes_without_a_row"] == 0
+        assert part["published"] > 100
+    passed = all(p["right"][0] >= 0.65 for p in result["coins"].values())
+    assert result["result"] == ("PASS" if passed else "FAIL")
+    # too few good days: nothing is written, so nothing was read
+    short = {s: (r.iloc[:5000], b, rule) for s, (r, b, rule) in coins.items()}
+    monkeypatch.setattr(check, "load_all", lambda: short)
+    with pytest.raises(SystemExit, match="nothing was read"):
+        check.read(tmp_path / "again.json")
+    assert not (tmp_path / "again.json").exists()
