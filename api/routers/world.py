@@ -292,9 +292,9 @@ def world_state(limit: int = Query(500, ge=1, le=2000), room: bool = False):
     """The world_events log folded into what the room currently shows.
     The renderer computes nothing — it draws this.
 
-    `?room=1` adds the 3D room's block. Only that page asks for it: its reads
-    and the fear index would otherwise be paid for by the Pixi room, which draws none
-    of it (S24 T25)."""
+    `?room=1` adds the 3D room's block. Only that page and the signals strip ask for
+    it: its reads and the fear index would otherwise be paid for by the Pixi room,
+    which draws none of it (S24 T25)."""
     try:
         events = get_world_events(limit=limit)
     except BaseAppException:
@@ -350,13 +350,13 @@ def overlay_signals():
         if spec.predict and _SYMBOL_PATTERN.fullmatch(spec.symbol.upper())
     ]
     deduped = list(dict.fromkeys(symbols))
-    return HTMLResponse(
-        _render_template(
-            "overlay_signals.html",
-            {"__COINS__": _json_for_script(
-                [[s, coin_name(s) or s.removesuffix("USDT")] for s in deduped])},
-        )
-    )
+    coins = [[s, coin_name(s) or s.removesuffix("USDT")] for s in deduped]
+    waiting = waiting_facts(deduped)     # what it says until the first answer
+    return HTMLResponse(_render_template("overlay_signals.html", {
+        "__COINS__": _json_for_script(coins),
+        "__WAITING__": _json_for_script({
+            "call_lines": waiting["call_lines"], "record": waiting["strip"]["value"]}),
+    }))
 
 
 @router.get("/overlay/events", response_class=HTMLResponse)

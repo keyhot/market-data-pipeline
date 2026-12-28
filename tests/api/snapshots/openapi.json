@@ -1184,7 +1184,7 @@
     },
     "/world/state": {
       "get": {
-        "description": "The world_events log folded into what the room currently shows.\nThe renderer computes nothing \u2014 it draws this.\n\n`?room=1` adds the 3D room's block. Only that page asks for it: its reads\nand the fear index would otherwise be paid for by the Pixi room, which draws none\nof it (S24 T25).",
+        "description": "The world_events log folded into what the room currently shows.\nThe renderer computes nothing \u2014 it draws this.\n\n`?room=1` adds the 3D room's block. Only that page and the signals strip ask for\nit: its reads and the fear index would otherwise be paid for by the Pixi room,\nwhich draws none of it (S24 T25).",
         "operationId": "world_state_world_state_get",
         "parameters": [
           {

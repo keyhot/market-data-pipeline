@@ -108,7 +108,7 @@
   <script>
     // The strip draws the facts of the room above it and words nothing itself: the
     // same open guess, the same record, the same count (KI-133). Python writes them.
-    const COINS = __COINS__;
+    const COINS = __COINS__, WAITING = __WAITING__;
     const DOTS = 20;
     const strip = document.getElementById("strip");
 
@@ -122,11 +122,13 @@
     const cells = COINS.map(([symbol, name]) => {
       const sym = el("sym"), call = el("call"), detail = el("detail");
       sym.textContent = name;
+      call.textContent = WAITING.call_lines[symbol]?.value ?? "";
       strip.appendChild(el("cell", el("row1", sym, detail), el("row2", call)));
       return { symbol, call, detail };
     });
     const count = el("count"), dots = el("dots"), dotlabel = el("dotlabel");
     for (let i = 0; i < DOTS; i++) dots.appendChild(el("dot"));
+    count.textContent = WAITING.record;
     dotlabel.textContent = `last ${DOTS}, newest on the right`;
     strip.appendChild(el("cell record", el("row1", count), el("row2", dots, dotlabel)));
 

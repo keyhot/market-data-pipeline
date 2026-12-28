@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -19,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from core.watchlist import TickerJobSpec, Watchlist
+from world.public import build_room_block, project_state, waiting_facts
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -213,3 +215,37 @@ def test_no_word_on_the_strip_needs_explaining():
     for hard in ("p=", "hit", "streak", "resolved", "P&amp;L", "signal-based", "USDT"):
         assert hard not in text
     assert "no real money" in text
+
+
+@pytest.mark.parametrize("trouble", ['"down"', "503", "{ room: null }"])
+def test_a_strip_that_never_got_an_answer_says_that_it_waits(tmp_path, trouble):
+    """The failure names itself (KI-020): not two coin names over grey dots."""
+    got = _play(tmp_path, f"""answer = {trouble}; LOAD;
+        await wait(30); const waits = words();
+        answer = {json.dumps(_state())}; await wait(15);
+        console.log(JSON.stringify({{ waits, then: words() }}))""")
+    waiting = waiting_facts(["BTCUSDT"])
+    for said in (waiting["call_lines"]["BTCUSDT"]["value"], waiting["strip"]["value"]):
+        assert said in got["waits"] and said not in got["then"]
+
+
+def test_the_strip_reads_the_block_python_really_builds(tmp_path):
+    """The other tests write the facts by hand; this one pins both sides of the seam."""
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+
+    def row(minutes, **more):
+        return {"symbol": "BTCUSDT", "interval": "1m", "horizon_bars": 15,
+                "signal_timestamp": now - timedelta(minutes=minutes),
+                "direction": "down", "probability": 0.6, **more}
+
+    room = build_room_block(
+        project_state([]), now=now, watched=["BTCUSDT", "ETHUSDT"],
+        open_calls=[row(5)], judged=[row(60, outcome="win"), row(90, outcome="loss")])
+    state = json.dumps({"room": room}, default=str)
+    got = _play(tmp_path, f"""answer = {state}; LOAD;
+        const fresh = words(); answer = "down"; await wait(180);
+        console.log(JSON.stringify({{ fresh, gone: words() }}))""")
+    assert "Robot's guess: down" in got["fresh"] and "answer in 10 min" in got["fresh"]
+    assert "2 so far: 1 right, 1 wrong" in got["fresh"]
+    assert "guess: down" not in got["gone"]
+    assert got["gone"].count("Robot: guess not known") == 2
