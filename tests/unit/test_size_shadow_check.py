@@ -84,16 +84,18 @@ def test_an_answer_that_is_only_just_due_is_not_missing(run):
 
 
 def test_one_changed_chance_does_not_blame_the_guesses_after_it(run):
+    # The run held a minute that its replay would publish, and went on from there.
     rows, bars = run[0].copy(), run[1]
-    first = rows.index[rows["published"]][0]
-    rows.loc[first, "chance_big"] = 1 - rows.loc[first, "chance_big"]
+    sure = (rows["chance_big"] - 0.5).abs() >= RULE["cutoff"]
+    first = rows.index[rows["published"] & sure.shift(-1, fill_value=False)][0]
+    rows.loc[first, "chance_big"] = 0.5
+    honest = rows["published"].copy()
+    rows["published"] = False
+    rows.iloc[ms.published(rows.index, rows["chance_big"].to_numpy(), RULE["cutoff"]),
+              rows.columns.get_loc("published")] = True
+    assert (rows["published"] != honest).sum() > 1  # a later one really moved
     different = check.parity(rows, bars, RULE)["different"]
     assert [d["stamp"] for d in different] == [str(first)]
-    held = rows.index[~rows["published"] & (rows.index < first)]
-    if len(held):  # a held minute that would have been shown shifts nothing else
-        rows = run[0].copy()
-        rows.loc[held[0], "usual"] *= 1.01
-        assert len(check.parity(rows, bars, RULE)["different"]) == 1
 
 
 def test_parity_says_nothing_about_right_or_wrong(run):

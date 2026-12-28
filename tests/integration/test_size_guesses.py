@@ -197,8 +197,15 @@ def shape(conn):
     }
 
 
-@pytest.mark.parametrize("ledger", [True, False])
-def test_the_migration_gives_an_old_database_the_table_of_a_new_one(ledger):
+def test_the_migration_gives_an_old_database_the_table_of_a_new_one():
+    migrate_an_old_database(ledger=True)
+
+
+def test_the_migration_works_without_the_ledger_table():
+    migrate_an_old_database(ledger=False)
+
+
+def migrate_an_old_database(ledger):
     name = f"mdp_test_size_{uuid.uuid4().hex[:10]}"
     server = os.environ["MDP_TEST_DATABASE_URL"]
     migration = (ROOT / "db/migrations/migrate_020.sql").read_text()

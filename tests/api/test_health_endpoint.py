@@ -226,6 +226,7 @@ def test_metrics_includes_postgres_write_counters():
         "corporate_events",
         "news_items",
         "signals",
+        "size_guesses",
         "errors",
     }
 
