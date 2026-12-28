@@ -89,12 +89,13 @@ class _StaticFiles(StaticFiles):
     rendered fresh per request, but StaticFiles sends no Cache-Control, so a
     browser source could pair a fresh page with modules cached before a deploy
     (one mismatched export is a blank room). `no-cache` makes every load
-    revalidate them (a 304 on the ETag when unchanged). Scoped to `world/` and
-    `world3d/` only: the plate and the vendored libraries keep their old headers."""
+    revalidate them (a 304 on the ETag when unchanged). Scoped to `world/`,
+    `world3d/` and `pixel/`: the plate and the vendored libraries keep their old
+    headers."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
-        if path.startswith(("world/", "world3d/")):
+        if path.startswith(("world/", "world3d/", "pixel/")):
             response.headers["Cache-Control"] = "no-cache"
         return response
 

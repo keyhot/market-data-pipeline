@@ -15,8 +15,10 @@ from world.captions import FORBIDDEN_WORDS
 from world.market_facts import market_facts
 from world.room import build_room_block, stage_event
 from world.screens import (
+    COLUMN_ROWS,
     LOG_ROWS,
     later_screens,
+    log_column,
     log_line,
     log_screen,
     record_screen,
@@ -391,3 +393,46 @@ def test_plain_words_only_and_no_markup():
     assert text.count('"said"') == LOG_ROWS
     assert not any(bad in text for bad in (*FORBIDDEN_WORDS, "<", "buy now", "should"))
     assert "liquidat" not in text
+
+
+def _stored(minutes, kind, ident, symbol=ETH, **payload):
+    then = NOW - timedelta(minutes=minutes)
+    return {"id": ident, "event_type": kind, "symbol": symbol, "severity": 2.0,
+            "occurred_at": then.isoformat(), "payload": payload}
+
+
+def test_the_column_says_it_in_sentences_newest_first():
+    got = log_column([
+        _stored(90, "trader_opened", 1, None, pair="ETH/USDT"),
+        _stored(0, "signal_resolved", 5, direction="down", outcome="loss",
+                probability=.6),
+        _stored(12, "commentary_spoken", 4, None, character="optimist",
+                text=" Up we go! "),
+        _stored(12, "scene_switched", 3, None, scene="world-focus"),
+        _stored(13, "stream_dropped", 2, None, reason="network"),
+    ], NOW)
+    assert [(r["when"], r["text"], r["tone"]) for r in got["lines"]] == [
+        ("just now", "Robot's Ethereum down guess was wrong", "bad"),
+        ("12 min ago", '"Up we go!"', "said"),
+        ("1 h ago", "Trader buys ETH", "trader"),
+    ]
+    assert len({r["key"] for r in got["lines"]}) == 3
+
+
+def test_the_column_keeps_a_key_for_an_event_and_ends_somewhere():
+    many = [_stored(i, "signal_resolved", 1000 - i, direction="up", outcome="win",
+                   probability=.6) for i in range(60)]
+    lines = log_column(many, NOW)["lines"]
+    assert len(lines) == COLUMN_ROWS
+    later = log_column(many, NOW + timedelta(minutes=5))["lines"]
+    assert [r["key"] for r in lines] == [r["key"] for r in later]
+
+
+def test_the_column_with_nothing_to_say_says_that():
+    bad = [_stored(1, "commentary_spoken", 1, None, text=7),
+           {"event_type": "commentary_spoken", "payload": None, "occurred_at": "x"},
+           _stored(1, "commentary_spoken", 2, None, text="  "),
+           _stored(1, "big_move", 3)]
+    for events in ([], bad):
+        got = log_column(events, NOW)
+        assert "lines" not in got and got["quiet"]

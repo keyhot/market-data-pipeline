@@ -2,7 +2,7 @@
 // a sheet whose columns slide down the slope. Letters are placed one by one on the
 // picture's own pixels and never squeezed: none ever loses a pixel.
 import { FONTS } from "./font.js";
-import { PAL } from "./palette.js";
+import { PAL } from "./colours.js";
 
 // "#rrggbb" as the four bytes of a pixel.
 const bytes = (hex) => {

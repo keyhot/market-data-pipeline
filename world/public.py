@@ -17,6 +17,7 @@ from world.renderer_health import record_beat, renderer_status
 from world.resolver import resolve_pending
 from world.room import build_room_block, stage_event
 from world.salience import KNOWN_EVENT_TYPES, salience_enabled
+from world.screens import LOG_EVENTS, LOG_TITLE, log_column
 from world.state import (
     GENERIC_TIER_CUTS,
     is_degraded_stream_event,
@@ -33,6 +34,8 @@ from world.trader_events import (
 __all__ = [
     "GENERIC_TIER_CUTS",
     "KNOWN_EVENT_TYPES",
+    "LOG_EVENTS",
+    "LOG_TITLE",
     "attach_reactions",
     "build_room_block",
     "daylight_for",
@@ -40,6 +43,7 @@ __all__ = [
     "is_degraded_stream_event",
     "light",
     "load_manifest",
+    "log_column",
     "monitors",
     "project_state",
     "reactions",

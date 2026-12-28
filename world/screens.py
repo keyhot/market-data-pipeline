@@ -331,8 +331,50 @@ def log_line(event: dict, now: datetime) -> dict | None:
 
 
 def log_screen(state, now: datetime) -> dict:
-    title, lines = "LATEST EVENTS", _log_lines(state, now)
+    title, lines = LOG_TITLE, _log_lines(state, now)
     return {"title": title, "lines": lines} if lines else _quiet(title, "nothing yet")
+
+
+LOG_TITLE = "LATEST EVENTS"
+LOG_EVENTS = 150  # stored events looked through for the column
+COLUMN_ROWS = 20  # more than the tallest column has room for
+
+
+def log_column(events: list[dict], now: datetime) -> dict:
+    """The log as a page of its own (`/overlay/events`): whole sentences, and what was
+    said aloud. Stream repairs and scene changes stay out, as in the room."""
+    told = []
+    for (when, ident), then, event, said in _described_events(
+        {"recent": events}, None, now
+    ):
+        text, tone = said["text"], said["tone"]
+        if event["event_type"].startswith("trader_"):
+            text, tone = _said(event)[0][0], "trader"  # which coin, or how much
+            text = text[0].upper() + text[1:]
+        told.append(((when, ident), then, text, tone))
+    for index, event in enumerate(events):
+        payload = event.get("payload")
+        then = _parse(event.get("occurred_at"))
+        if event.get("event_type") != "commentary_spoken" or then is None:
+            continue
+        text = payload.get("text") if isinstance(payload, dict) else None
+        if isinstance(text, str) and text.strip():
+            ident = event.get("id") if isinstance(event.get("id"), int) else -index
+            told.append(((then, ident), then, f'"{text.strip()}"', "said"))
+    told.sort(key=lambda row: row[0], reverse=True)
+    lines = [
+        {"key": f"{then.isoformat()}/{ident}", "when": _ago(then, now),
+         "text": text, "tone": tone}
+        for (_, ident), then, text, tone in told[:COLUMN_ROWS]
+    ]
+    if not lines:
+        return {"title": LOG_TITLE, "quiet": "nothing has happened yet"}
+    return {"title": LOG_TITLE, "lines": lines}
+
+
+def _ago(then: datetime, now: datetime) -> str:
+    when = _when(then, now)
+    return "just now" if when == "now" else f"{when} ago"
 
 
 def later_screens(screens: dict) -> dict:

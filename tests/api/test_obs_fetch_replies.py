@@ -91,6 +91,7 @@ ON_AIR = [
     "api/templates/overlay_events.html",
     "api/templates/overlay_signals.html",
     "api/templates/charts.html",
+    "api/templates/pixel_page.html",
     "api/templates/chart.html",
 ]
 

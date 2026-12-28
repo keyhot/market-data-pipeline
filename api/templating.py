@@ -103,6 +103,32 @@ _THEME_REPLACEMENTS = {
 }
 
 
+def _json_for_script(value) -> str:
+    """JSON that is safe as the text of a `<script>` element.
+
+    Script text is not entity-decoded, so `html.escape` would corrupt it; what
+    ends a script element (or opens a comment inside one) is `<`, so `<`, `>`
+    and `&` become JSON `\\u` escapes, which `JSON.parse` reads back as the
+    same characters. `ensure_ascii` already writes everything non-ASCII,
+    U+2028/2029 included, as an escape. `allow_nan=False` fails here, at the
+    server, rather than as a `JSON.parse` error on a page that already
+    returned 200.
+    """
+    return (
+        json.dumps(value, allow_nan=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
+def pixel_page(title: str, entry: str, config: dict) -> str:
+    """A page for the stream in the look of the 3D room; `entry` is its module in
+    `static/pixel/`. The page falls back to `?look=classic` by itself."""
+    return _render_template("pixel_page.html", {
+        "__TITLE__": title, "__ENTRY__": entry, "__CONFIG__": _json_for_script(config)})
+
+
 def _render_template(name: str, replacements: dict[str, str]) -> str:
     html = (_TEMPLATES_DIR / name).read_text()
     # Page-specific replacements win over theme defaults if a key collides.

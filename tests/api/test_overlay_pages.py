@@ -326,3 +326,14 @@ def test_the_rail_reserves_room_for_the_biggest_swell():
     assert "var(--tier-max-scale)" in event_rule, (
         "the rail sizes its rows against a hard-coded number, or not at all"
     )
+
+
+def test_the_log_of_the_pixel_column_is_worded_by_python():
+    event = {"id": 7, "event_type": "signal_resolved", "symbol": "ETHUSDT",
+             "severity": 2.0, "occurred_at": "2026-12-28T12:00:00+00:00",
+             "payload": {"direction": "up", "outcome": "win", "probability": 0.6}}
+    with patch("api.routers.world.get_world_events", return_value=[event]):
+        data = client.get("/world/log").json()["data"]
+    assert data["lines"][0]["text"] == "Robot's Ethereum up guess was right"
+    with patch("api.routers.world.get_world_events", side_effect=RuntimeError("down")):
+        assert client.get("/world/log").status_code == 503

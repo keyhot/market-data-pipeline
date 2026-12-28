@@ -84,6 +84,7 @@
       "path_params": [],
       "query_params": [
         "interval",
+        "look",
         "symbols"
       ],
       "header_params": [],
@@ -308,7 +309,9 @@
       "route_dependencies": [],
       "resolved_dependencies": [],
       "path_params": [],
-      "query_params": [],
+      "query_params": [
+        "look"
+      ],
       "header_params": [],
       "cookie_params": [],
       "body_params": [],
@@ -685,6 +688,32 @@
         "beat"
       ],
       "request_param_name": "request"
+    },
+    {
+      "type": "APIRoute",
+      "path": "/world/log",
+      "name": "world_log",
+      "methods": [
+        "GET"
+      ],
+      "endpoint": "world_log",
+      "is_async": false,
+      "status_code": null,
+      "response_model": "ApiResponse",
+      "response_class": "JSONResponse",
+      "tags": [],
+      "include_in_schema": true,
+      "deprecated": null,
+      "operation_id": null,
+      "unique_id": "world_log_world_log_get",
+      "route_dependencies": [],
+      "resolved_dependencies": [],
+      "path_params": [],
+      "query_params": [],
+      "header_params": [],
+      "cookie_params": [],
+      "body_params": [],
+      "request_param_name": null
     },
     {
       "type": "APIRoute",

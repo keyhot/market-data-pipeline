@@ -64,6 +64,7 @@ def _sandbox(path: Path, modules: dict[str, str | None]) -> None:
     for name in SHARED:
         shutil.copy(WORLD_MODULE_DIR / f"{name}.js", path / "world")
     shutil.copytree(WORLD3D_MODULE_DIR, path / "world3d")
+    shutil.copytree(WORLD3D_MODULE_DIR.parent / "pixel", path / "pixel")
     for name, text in modules.items():
         target = path / "world3d" / name
         assert target.exists(), name

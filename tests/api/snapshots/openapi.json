@@ -281,6 +281,22 @@
               ],
               "title": "Symbols"
             }
+          },
+          {
+            "in": "query",
+            "name": "look",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Look"
+            }
           }
         ],
         "responses": {
@@ -525,6 +541,24 @@
       "get": {
         "description": "OBS Browser Source feed (~480x1080): latest salient world events.",
         "operationId": "overlay_events_overlay_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "look",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Look"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -535,6 +569,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Overlay Events"
@@ -1180,6 +1224,25 @@
           }
         },
         "summary": "World Heartbeat"
+      }
+    },
+    "/world/log": {
+      "get": {
+        "description": "The log column of `/overlay/events?look=pixel`: its newest entries, in words.",
+        "operationId": "world_log_world_log_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "World Log"
       }
     },
     "/world/state": {

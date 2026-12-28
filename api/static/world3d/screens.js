@@ -8,7 +8,7 @@
 //
 // To add a screen: hang its frame (panels.js), draw it in DRAW here, give it data in feed.js.
 import { Sheet } from "./sheet.js";
-import { panels } from "./panels.js";
+import { panels } from "./glasses.js";
 
 // Digits behind the point: a price above 0 never reads as 0, however cheap the coin.
 const digitsOf = (n) => (n >= 10000 ? 0 : n >= 1000 ? 1 : n >= 1 ? 2 : n > 0 ? Math.min(100, Math.max(4, 2 - Math.floor(Math.log10(n)))) : 4);
@@ -32,10 +32,13 @@ export function niceStep(span) {
  * pixels kept free for the guess. `times`: [[slot, words]]. `guess`: {up, at (price, or null), from, to (slots)};
  * `judged`: the same, once it is known how it came out, and `verdict`: {good, word, stamp}.
  * `old`: nobody knows whether it still stands so; everything loses its colour.
+ * Only on the wide charts (static/pixel): `past`: [{at (slot), up, good}], the judged guesses;
+ * `macd`: [{slot, line, signal, gap}], a pane of its own under the volumes.
  */
-function chart(s, { candles, ahead, step, times = [], guess = null, judged = null, verdict = null, old = false }) {
+function chart(s, { candles, ahead, step, times = [], guess = null, judged = null, verdict = null, old = false, past = [], macd = null }, foot = 14) {
   if (!candles.length) return;
-  const top = 20, foot = 14, under = 7, high = Math.round(s.h * .11), bottom = s.h - foot - under - high - 4;
+  const pane = macd ? Math.max(18, Math.round(s.h * .15)) : 0, below = pane ? pane + 4 : 0;
+  const top = 20, under = 7, high = Math.round(s.h * .11), bottom = s.h - foot - under - high - 4 - below, base = bottom + high + below;
   const prices = candles.flatMap((c) => [c.h, c.l]), lo0 = Math.min(...prices), hi0 = Math.max(...prices);
   const pad = (hi0 - lo0 || hi0 * .001) * .04, lo = lo0 - pad, hi = hi0 + pad * (guess ? 1.5 : 1);
   const by = step ?? niceStep(hi - lo), digits = Math.max(0, -Math.floor(Math.log10(by) + 1e-9));
@@ -55,11 +58,11 @@ function chart(s, { candles, ahead, step, times = [], guess = null, judged = nul
       s.text(s.w - 3, y + 2, label(p), "tiny", "c1", "r");
     }
   }
-  s.upright(left + wide + 1, top - 3, bottom + high + 6 - top, "k4");
+  s.upright(left + wide + 1, top - 3, base + 6 - top, "k4");
   s.line(left, bottom + 2, wide, "k4");
   for (const [slot, words] of times) if (X(slot) + 3 - (s.width(words, "tiny") >> 1) >= 2) {
-    s.upright(X(slot) + 2, top, tall + high + 3, "k3", 1);
-    s.text(X(slot) + 3, bottom + high + 10, words, "tiny", "k7", "c");
+    s.upright(X(slot) + 2, top, base + 3 - top, "k3", 1);
+    s.text(X(slot) + 3, base + 10, words, "tiny", "k7", "c");
   }
   for (const c of shown) {
     const up = c.c >= c.o, [body, wick, volume] = old ? ["k6", "k5", "k4"] : up ? ["t6", "t5", "t4"] : ["r5", "r3", "r3"];
@@ -75,9 +78,39 @@ function chart(s, { candles, ahead, step, times = [], guess = null, judged = nul
   // Whether a box has no candle behind it, wicks included.
   const clear = (x0, y0, x1, y1) => shown.every((c) => X(c.slot) > x1 || X(c.slot) + 5 <= x0 || Y(c.l) < y0 || Y(c.h) > y1);
   const place = { X, Y, top, tall, inside, first, last, left, wide, clear, words: !verdict?.stamp };
+  if (macd) drawMacd(s, macd.filter((m) => m.slot >= first), place, bottom + high + 4, pane, old);
+  for (const one of past) drawPast(s, one, shown.find((c) => c.slot === Math.floor(one.at)), place);
   if (guess) drawGuess(s, guess, place, ["w6", "w7", "w8"]);
   if (judged) drawGuess(s, judged, place, verdict.good ? ["t5", "t6", "t7"] : ["r3", "r5", "r6"]);
   if (verdict?.stamp) drawStamp(s, verdict, left + (wide >> 1), top + (tall >> 1));
+}
+
+// A small arrow head at the candle a guess was made on: which way, and how it came out.
+const ARROW = 4;
+function arrowHead(s, x, y, way, ink) {
+  for (let i = 0; i < ARROW; i++) s.bar(x - i, y + i * way, i * 2 + 1, 1, ink, i);
+}
+function drawPast(s, { up, good }, candle, { X, Y, top, tall }) {
+  if (!candle) return;
+  // Under the candle and pointing up, or over it and pointing down.
+  const y = up ? Math.min(top + tall - ARROW, Y(candle.l) + 3) : Math.max(top + ARROW - 3, Y(candle.h) - 3);
+  arrowHead(s, X(candle.slot) + 2, y, up ? 1 : -1, good ? "t7" : "r6");
+}
+
+// The two lines, and the gap between them as bars that stand on zero.
+function drawMacd(s, macd, { X, left, wide }, y, high, old) {
+  if (!macd.length) return;
+  const all = macd.flatMap((m) => [m.line, m.signal, m.gap]), hi = Math.max(0, ...all), lo = Math.min(0, ...all);
+  const at = (v) => y + Math.round((hi - v) / (hi - lo || 1) * (high - 1)), zero = at(0);
+  s.line(left, y - 2, wide, "k4");
+  for (const { slot, gap } of macd) {
+    const a = Math.min(zero, at(gap)), b = Math.max(zero, at(gap));
+    s.bar(X(slot), a, 5, Math.max(1, b - a), old ? "k4" : gap >= 0 ? "t4" : "r3", 2);
+  }
+  for (const [name, ink] of [["signal", old ? "k5" : "w6"], ["line", old ? "k6" : "c1"]]) {
+    macd.slice(1).forEach((m, i) => s.stroke(X(macd[i].slot) + 2, at(macd[i][name]), X(m.slot) + 2, at(m[name]), ink));
+  }
+  s.text(s.w - 3, y + (high >> 1) + 2, "MACD", "tiny", "c1", "r");
 }
 
 // RIGHT or WRONG across the candles for a moment. What happened is said at the foot.
@@ -120,7 +153,7 @@ function coin(s, data, { big, name, note, foot }) {
   const room = s.w - 6 - (price ? s.width(price, big.font) : 0) - x;
   s.say(x, name.y, title, ["small", "tiny"], name.ink, room);
   if (note) s.say(x, note.y, data.note, "tiny", "k7", room);
-  chart(s, data);
+  chart(s, data, foot.under);
   const y = s.h - foot.high, open = Boolean(data.guess) && !data.alert;
   if (data.alert) {
     const [back, line] = { good: ["t2", "t4"], bad: ["h2", "r3"] }[tone] ?? ["w2", "w4"];
@@ -132,6 +165,25 @@ function coin(s, data, { big, name, note, foot }) {
   const [lead, rest] = said.find(([one, two]) => s.width(one ?? "", foot.lead) + s.width(two ?? "", foot.font) + (one && two ? foot.gap : 0) - 1 <= s.w - foot.x - 2) ?? [];
   const from = lead ? s.text(foot.x, s.h - foot.up, lead, foot.lead, ink ?? "w7") + foot.gap : foot.x;
   if (rest) s.text(from, s.h - foot.up, rest, foot.font, ink ?? (open ? "w8" : "c1"));
+}
+
+/** One coin on a glass as wide as a page (static/pixel). `tally`: [right, of how many], the coin's own newest guesses. */
+export function paintWide(surface, data, panel) {
+  const s = new Sheet(surface, panel), name = { x: 74, y: 7, ink: "c1" };
+  coin(s, data, { big: { x: 5, y: 13, font: "big" }, name, note: { y: 14 }, foot: { high: 15, under: 16, x: 5, up: 4, lead: "bold", font: "body", gap: 8 } });
+  if (!data.tally || !data.price) return;
+  // What the arrow heads are, and the honest count: between the name and the price, or not at all.
+  const lead = "Robot's past guesses:", [right, wrong] = ["right", "wrong"], mark = ARROW * 2 + 3;
+  const from = Math.max(name.x, s.width(data.pair, "big") + 8) + Math.max(s.width(data.title ?? "", "small"), s.width(data.note ?? "", "tiny")) + 14;
+  const wide = s.width(lead + right + wrong, "small") + mark * 2 + 12, room = s.w - 10 - s.width(data.price, "big") - from;
+  if (wide > room) return;
+  let x = from + Math.min(10, room - wide);
+  s.say(x, 14, `${data.tally[0]} of its last ${data.tally[1]} were right`, "tiny", "k7", wide);
+  x = s.text(x, 7, lead, "small", "c1") + 5;
+  arrowHead(s, x + 3, 3, 1, "t7");
+  x = s.text(x + mark - 1, 7, right, "small", "t6") + 7;
+  arrowHead(s, x + 3, 3, 1, "r6");
+  s.text(x + mark - 1, 7, wrong, "small", "r5");
 }
 
 const TONES = { good: "t6", bad: "r5", neutral: "c1", trader: "b6" };

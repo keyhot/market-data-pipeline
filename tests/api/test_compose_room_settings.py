@@ -15,7 +15,7 @@ from world.daylight import daylight_for
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = ("WORLD_RENDERER", "WORLD_CLOSEUPS", "WORLD_TIMEZONE", "WORLD_TIME_OVERRIDE",
-         "FEAR_GREED_ENABLED")
+         "FEAR_GREED_ENABLED", "PAGES_LOOK")
 
 
 def _passed_on() -> dict:
@@ -24,7 +24,7 @@ def _passed_on() -> dict:
 
 
 def test_the_list_here_is_the_documented_one():
-    documented = set(re.findall(r"^((?:WORLD|FEAR)_\w+)=",
+    documented = set(re.findall(r"^((?:WORLD|FEAR|PAGES)_\w+)=",
                                 (ROOT / ".env.example").read_text(), re.M))
     assert documented == set(NAMES)
 

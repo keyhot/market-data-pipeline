@@ -167,6 +167,7 @@ DISPATCH = [
     ("GET", "/overlay/signals", "overlay_signals"),
     ("GET", "/music/now-playing", "music_now_playing"),
     ("GET", "/overlay/events", "overlay_events"),
+    ("GET", "/world/log", "world_log"),
     ("GET", "/standby", "standby_page"),
     ("GET", "/world", "world_page"),
     ("GET", "/chart/BTCUSDT", "chart"),
@@ -205,13 +206,13 @@ def test_route_inventory_is_unchanged():
     assert build_inventory() == expected
 
 
-def test_there_are_twenty_three_api_routes():
+def test_there_are_twenty_four_api_routes():
     api_routes = [
         r
         for r in app.routes
         if isinstance(r, APIRoute) and r.path not in {"/openapi.json", "/docs"}
     ]
-    assert len(api_routes) == 23
+    assert len(api_routes) == 24
 
 
 def test_openapi_document_is_unchanged():

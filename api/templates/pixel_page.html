@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__TITLE__ — Market Data Pipeline</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0e1420; overflow: hidden; }
+    canvas { display: block; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <canvas id="picture"></canvas>
+  <script type="application/json" id="page-config">__CONFIG__</script>
+  <script id="pixel-fallback">
+    // This page is on air. If its modules never run, or it cannot draw, the plain page
+    // (?look=classic) takes over; it needs none of them.
+    (function () {
+      var WAIT_MS = 10000, RETRY_MS = 5000, failed = false;
+      window.__pixelFail = function (reason) {
+        if (failed) return;
+        failed = true;
+        console.warn("pixel page failed: " + reason);
+        var next = new URL(location.href);
+        next.searchParams.set("look", "classic");
+        // Leave only when the server answers: navigating while the API restarts
+        // would put the browser's own error page on air for good.
+        (function leave() {
+          fetch(next.toString()).then(function (r) {
+            return r.text().then(function () {
+              if (r.ok) return location.replace(next.toString());
+              throw new Error("HTTP " + r.status);
+            });
+          }).catch(function () { setTimeout(leave, RETRY_MS); });
+        })();
+      };
+      setTimeout(function () { if (!window.__pixelDrawn) window.__pixelFail("nothing drawn"); }, WAIT_MS);
+    })();
+  </script>
+  <script type="module">
+    import { boot } from "/static/pixel/__ENTRY__";
+    boot(JSON.parse(document.getElementById("page-config").textContent), document.getElementById("picture"));
+  </script>
+</body>
+</html>

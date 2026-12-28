@@ -3,9 +3,9 @@
 // is all the lettering needs (sheet.js). What a panel shows is in screens.js.
 import { THREE, V, box, project, onBack, prism, room } from "./kit.js";
 import { dark, glow, mat, navy } from "./material.js";
+import { panels } from "./glasses.js";
 
-// By name: {name, tl, tr, bl, br, corners}, the corners in picture pixels and in the room.
-export const panels = new Map();
+export { panels };
 
 /** A framed screen. `at` gives its top-left pixel and size in pixels of the frame. */
 function wallScreen(name, x, y, w, h, { z = .07, bez = .035, tone = 0 } = {}) {

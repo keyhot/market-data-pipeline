@@ -15,13 +15,19 @@ from fastapi.responses import HTMLResponse
 from api.renderer_choice import (
     THREE_SIGN,
     choose_closeups,
+    choose_look,
     choose_renderer,
     log_fallback,
     scripts_for,
 )
 from api.responses import ApiResponse
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
-from api.templating import _TEMPLATES_DIR, _render_template
+from api.templating import (
+    _TEMPLATES_DIR,
+    _json_for_script,
+    _render_template,
+    pixel_page,
+)
 from core.coins import coin_name
 from core.contracts.market import get_price_bars
 from core.contracts.market_facts import get_day_stats, get_hour_wipeout
@@ -39,12 +45,15 @@ from ingestion.public import get_fear_greed
 from world.public import (
     GENERIC_TIER_CUTS,
     KNOWN_EVENT_TYPES,
+    LOG_EVENTS,
+    LOG_TITLE,
     attach_reactions,
     build_room_block,
     daylight_for,
     glow_chart_overlaps,
     light,
     load_manifest,
+    log_column,
     monitors,
     project_state,
     reactions,
@@ -164,25 +173,6 @@ def _world_config(symbols: list[str], manifest) -> dict:
 
 _WORLD_CONFIG_SLOT = "__WORLD_CONFIG__"
 _RENDERER_SLOT = "__RENDERER_SCRIPTS__"
-
-
-def _json_for_script(value) -> str:
-    """JSON that is safe as the text of a `<script>` element.
-
-    Script text is not entity-decoded, so `html.escape` would corrupt it; what
-    ends a script element (or opens a comment inside one) is `<`, so `<`, `>`
-    and `&` become JSON `\\u` escapes, which `JSON.parse` reads back as the
-    same characters. `ensure_ascii` already writes everything non-ASCII,
-    U+2028/2029 included, as an escape. `allow_nan=False` fails here, at the
-    server, rather than as a `JSON.parse` error on a page that already
-    returned 200.
-    """
-    return (
-        json.dumps(value, allow_nan=False)
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("&", "\\u0026")
-    )
 
 
 def _render_world_page(config: dict, renderer: str) -> str:
@@ -360,9 +350,23 @@ def overlay_signals():
 
 
 @router.get("/overlay/events", response_class=HTMLResponse)
-def overlay_events():
+def overlay_events(look: str | None = None):
     """OBS Browser Source feed (~480x1080): latest salient world events."""
+    if choose_look(look, os.environ) == "pixel":
+        return HTMLResponse(pixel_page("Events", "events.js", {"title": LOG_TITLE}))
     return HTMLResponse(_render_template("overlay_events.html", {}))
+
+
+@router.get("/world/log", response_model=ApiResponse)
+def world_log():
+    """The log column of `/overlay/events?look=pixel`: its newest entries, in words."""
+    try:
+        events = get_world_events(limit=LOG_EVENTS)
+    except BaseAppException:
+        raise
+    except Exception as e:
+        raise BaseAppException(f"Postgres unavailable: {e}", status_code=503)
+    return ApiResponse(status=200, data=log_column(events, datetime.now(timezone.utc)))
 
 
 # B10. What a viewer sees instead of a frozen or black frame while the watchdog

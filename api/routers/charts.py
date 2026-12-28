@@ -1,12 +1,14 @@
 """Chart pages and the dashboard (#44, moved from `api/main.py`)."""
 
 import json
+import os
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
+from api.renderer_choice import choose_look
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
-from api.templating import _render_template
+from api.templating import _render_template, pixel_page
 from core.contracts.market import BAR_INTERVAL, get_latest_closes
 from core.errors import BaseAppException
 from core.watchlist import load_watchlist
@@ -30,7 +32,11 @@ def chart(ticker_symbol: str, interval: str = BAR_INTERVAL):
 
 
 @router.get("/charts", response_class=HTMLResponse)
-def charts(interval: str = BAR_INTERVAL, symbols: str | None = None):
+def charts(
+    interval: str = BAR_INTERVAL,
+    symbols: str | None = None,
+    look: str | None = None,
+):
     """Multi-symbol chart page (chart-focus scene): one candlestick panel per
     watchlist `predict` symbol — BTC *and* ETH — each with prediction markers.
 
@@ -57,6 +63,10 @@ def charts(interval: str = BAR_INTERVAL, symbols: str | None = None):
                 status_code=400,
             )
         deduped = [s for s in deduped if s in wanted]
+    # The look of the 3D room, for the stream's one-minute charts only: it draws
+    # 5-minute candles out of them, which daily bars cannot give.
+    if interval == "1m" and choose_look(look, os.environ) == "pixel":
+        return HTMLResponse(pixel_page("Charts", "charts.js", {"symbols": deduped}))
     return HTMLResponse(
         _render_template(
             "charts.html",

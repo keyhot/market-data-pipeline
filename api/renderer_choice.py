@@ -37,6 +37,11 @@ PAINTED_ONLY_PARAMS = ("gallery", "anims", "swell", "style", "void")
 
 ENV_RENDERER = "WORLD_RENDERER"
 ENV_CLOSEUPS = "WORLD_CLOSEUPS"
+
+# How `/charts` and `/overlay/events` look: like the 3D room, or as they always did.
+# Classic is the default until the owner puts the other one on air.
+LOOKS = ("classic", "pixel")
+ENV_LOOK = "PAGES_LOOK"
 SWITCH = {"on": True, "1": True, "true": True, "yes": True,
           "off": False, "0": False, "false": False, "no": False}
 
@@ -90,6 +95,11 @@ def choose_closeups(query: str | None, env: Mapping[str, str]) -> bool:
     """Whether the 3D room cuts to close-ups (S24 R5). On unless switched off."""
     return SWITCH[_choose("closeups", tuple(SWITCH), "on", query, env.get(ENV_CLOSEUPS),
                           unknown="on")]
+
+
+def choose_look(query: str | None, env: Mapping[str, str]) -> str:
+    """An unknown name means the plain pages, the ones that need nothing."""
+    return _choose("look", LOOKS, "classic", query, env.get(ENV_LOOK), unknown="classic")
 
 
 def log_fallback(reason: str | None) -> None:
