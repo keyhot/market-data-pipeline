@@ -35,11 +35,12 @@ export function wrapped(sheet, text, font, room, most = MOST_ROWS) {
   return [...lines.slice(0, most - 1), last + "..."];
 }
 
-/** `data`: {title, lines: [{key, when, text, tone}]} or {title, quiet}; `lit`: the keys that are new. */
-export function paintLog(surface, { title, lines = [], quiet = null }, panel, lit = new Set()) {
+/** `data`: {title, lines: [{key, when, text, tone}], late} or {title, quiet}; `lit`: the keys that are new; `late`: nobody answers any more. */
+export function paintLog(surface, { title, lines = [], quiet = null, late = false }, panel, lit = new Set()) {
   const s = new Sheet(surface, panel);
   s.back("k1");
-  s.text(6, 13, title, "bold", "w7");
+  const end = s.text(6, 13, title, "bold", "w7");
+  if (late) s.say(s.w - 5, 12, ["not updating", "stopped"], "tiny", "c1", s.w - 9 - end, "r");
   s.line(4, 17, s.w - 8, "k4");
   if (quiet) { wrapped(s, quiet, "small", s.w - 14).forEach((line, i) => s.text(7, 30 + i * 9, line, "small", "c1")); return 0; }
   let y = 22, shown = 0;
@@ -67,7 +68,7 @@ export function boot({ title }, canvas) {
   }, (s) => {
     const now = Date.now(), late = now - heard > KEEP_MS;
     for (const [key, until] of lit) if (until <= now) lit.delete(key);
-    const told = late && data.lines ? { ...data, lines: data.lines.map((line) => ({ ...line, when: null })) } : data;
+    const told = late && data.lines ? { ...data, late, lines: data.lines.map((line) => ({ ...line, when: null })) } : data;
     monitor(s, [3, 3, s.width - 7, s.height - 6], (panel) => paintLog(s, told, panel, new Set(lit.keys())), true);
   });
   async function poll() {
@@ -78,7 +79,7 @@ export function boot({ title }, canvas) {
       // What is there when the page opens is not news.
       if (seen) for (const key of keys) if (!seen.has(key)) lit.set(key, Date.now() + FRESH_MS);
       seen = new Set(keys);
-    }
+    } else if (!seen) data = { title, quiet: "cannot reach the world, trying again" };
     page.draw();
   }
   page.draw();

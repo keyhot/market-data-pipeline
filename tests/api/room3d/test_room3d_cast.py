@@ -233,7 +233,7 @@ def test_the_trader_is_drawn_for_the_camera_of_the_room():
 
 
 def test_nothing_is_exported_that_nobody_asks_for():
-    """A name counts if another module, the lab or a test uses it."""
+    """A name counts if another module, a flat page, the lab or a test uses it."""
     import re
     from pathlib import Path
 
@@ -241,7 +241,7 @@ def test_nothing_is_exported_that_nobody_asks_for():
 
     root = Path(__file__).resolve().parents[3]
     texts = {path: path.read_text() for path in WORLD3D_MODULE_DIR.glob("*.js")}
-    users = {path: path.read_text() for folder in ("tests", "tools", "scripts", "api/templates") for path in (root / folder).rglob("*") if path.suffix in (".py", ".js", ".html") and path != Path(__file__)} | texts
+    users = {path: path.read_text() for folder in ("tests", "tools", "scripts", "api/templates", "api/static/pixel") for path in (root / folder).rglob("*") if path.suffix in (".py", ".js", ".html") and path != Path(__file__)} | texts
     users[Path(__file__)] = Path(__file__).read_text()
     unused = []
     for path, text in texts.items():

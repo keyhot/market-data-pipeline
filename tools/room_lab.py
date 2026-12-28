@@ -974,7 +974,9 @@ def palette_colours(room_only: bool = False) -> set[tuple[int, int, int]]:
     """The colours of the whole picture, or only the room's own: palette.js lists those
     first and says how many they are. The rest are the city's."""
     text = _world3d("palette.js")
-    table = re.search(r"export const PAL = \{(.*?)\};", text, re.S).group(1)
+    table = re.search(
+        r"export const PAL = \{(.*?)\};", _world3d("colours.js"), re.S
+    ).group(1)
     listed = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
               for h in re.findall(r"#([0-9a-fA-F]{6})", table)]
     own = int(re.search(r"export const ROOM_COLOURS = (\d+);", text).group(1))

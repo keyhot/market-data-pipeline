@@ -232,6 +232,16 @@ def test_when_nobody_answers_the_guess_goes_and_then_the_colour():
     assert got[0][1] and not got[3][1] and got[3][2], "old candles kept their colour"
 
 
+def test_a_page_opened_while_nobody_answers_says_so_and_recovers():
+    """Empty glass looks the same whether the market is quiet or the feed is broken."""
+    got = run_room3d(BOOT.replace("let up = true", "let up = false") + """const said = [], { Sheet } = await R("sheet.js"), text = Sheet.prototype.text;
+      Sheet.prototype.text = function (x, y, words, ...more) { said.push(words); return text.call(this, x, y, words, ...more); };
+      await flush(); await clock.advance(15500); const down = said.filter((w) => /prices/.test(w)).length, last = said.findLast((w) => /prices/.test(w));
+      up = true; await clock.advance(15000); said.length = 0; await clock.advance(15000);
+      out([down > 0, last, said.some((w) => /prices/.test(w)), window.__pixelDrawn, inks().t6 > 1500]);""")
+    assert got == [True, "no prices right now, trying again", False, True, True]
+
+
 # --- the log ------------------------------------------------------------------
 
 LOG = PAGE + """const { paintLog, plain, wrapped } = await P("events.js"), { Surface, Sheet } = await R("sheet.js");
@@ -291,3 +301,14 @@ def test_ages_go_when_nobody_answers_and_what_happened_stays():
     assert soon == before == back
     assert later[0] < before[0] and later[1] > 0
     assert nothing[1] < later[1]
+
+
+def test_a_log_that_nobody_answers_says_so():
+    got = run_room3d(BOOT_LOG.replace("let up = true", "let up = false") + """const said = [], { Sheet: Real } = await R("sheet.js"), text = Real.prototype.text;
+      Real.prototype.text = function (x, y, words, ...more) { said.push(words); return text.call(this, x, y, words, ...more); };
+      const heard = async (ms) => { await clock.advance(ms); said.length = 0; await clock.advance(5500); return said.join(" "); };
+      await flush(); const first = await heard(0); up = true; const fine = await heard(6000); up = false; out([first, fine, await heard(100000)]);""")
+    first, fine, stopped = got
+    assert "cannot reach the world" in first and "trying again" in first
+    assert "guess" in fine and "not updating" not in fine and "cannot" not in fine
+    assert "guess" in stopped and "not updating" in stopped and "ago" not in stopped

@@ -274,6 +274,7 @@ until the systemd units are edited (restructure P3); the commands above are the 
 | `WS_INGEST_ENABLED` | off | Binance websocket 1m-kline ingester for crypto symbols. |
 | `SALIENCE_ENABLED` | on | Turn the bar stream into world events. |
 | `WORLD_RENDERER` | `three` | Which room `/world` serves: `three` (3D) or `pixi` (painted, the way back). `?renderer=` wins. An unknown name means `pixi`. |
+| `PAGES_LOOK` | classic | How the stream's `/charts?interval=1m` and `/overlay/events` look: `classic`, or `pixel` like the 3D room. `?look=` wins. |
 | `WORLD_CLOSEUPS` | on | 3D room only: short cuts to close-ups. `?closeups=` wins. |
 | `WORLD_TIMEZONE` | `UTC` | 3D room only: the clock of the window, an IANA name such as `America/New_York`. Everyone who watches can see it. |
 | `WORLD_TIME_OVERRIDE` | empty | 3D room only: pins the time of day for tests and screenshots. Leave it empty on air. |

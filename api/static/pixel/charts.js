@@ -58,12 +58,12 @@ function behind(s, n) {
 
 export function boot({ symbols }, canvas) {
   const bars = Object.fromEntries(symbols.map((s) => [s, []])), records = {};
-  let facts = null, heard = -Infinity;
+  let facts = null, heard = -Infinity, none = "waiting for prices";
   const page = makePage(canvas, (s) => behind(s, symbols.length), (s) => {
     const now = Date.now(), known = now - heard < FACTS_KEEP_MS ? facts : null;
     places(symbols.length, s.width, s.height).forEach((box, i) => {
       const symbol = symbols[i], room = Math.floor(box[2] / 6) - 8;
-      monitor(s, box, (panel) => paintWide(s, wideData(symbol, known, bars[symbol], records[symbol], now, room), panel), i === symbols.length - 1);
+      monitor(s, box, (panel) => paintWide(s, { ...wideData(symbol, known, bars[symbol], records[symbol], now, room), none }, panel), i === symbols.length - 1);
     });
   });
   // An answer that does not come leaves what is there: the candles carry their own times.
@@ -77,6 +77,7 @@ export function boot({ symbols }, canvas) {
       bars[symbol] = joined(bars[symbol], fresh) ?? (await get(url(HISTORY)))?.bars ?? bars[symbol];
       records[symbol] = (await get(`/signals/${symbol}?interval=1m&limit=200`)) ?? records[symbol];
     }
+    none = "no prices right now, trying again";      // only read where there is no candle
     page.draw();
   }
   page.draw();

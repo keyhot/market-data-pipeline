@@ -167,10 +167,11 @@ function coin(s, data, { big, name, note, foot }) {
   if (rest) s.text(from, s.h - foot.up, rest, foot.font, ink ?? (open ? "w8" : "c1"));
 }
 
-/** One coin on a glass as wide as a page (static/pixel). `tally`: [right, of how many], the coin's own newest guesses. */
+/** One coin on a glass as wide as a page (static/pixel). `tally`: [right, of how many], the coin's own newest guesses; `none`: what to say when there is no candle. */
 export function paintWide(surface, data, panel) {
   const s = new Sheet(surface, panel), name = { x: 74, y: 7, ink: "c1" };
   coin(s, data, { big: { x: 5, y: 13, font: "big" }, name, note: { y: 14 }, foot: { high: 15, under: 16, x: 5, up: 4, lead: "bold", font: "body", gap: 8 } });
+  if (!data.candles.length) s.say(s.w >> 1, s.h >> 1, data.none, ["body", "small"], "c1", s.w - 12, "c");
   if (!data.tally || !data.price) return;
   // What the arrow heads are, and the honest count: between the name and the price, or not at all.
   const lead = "Robot's past guesses:", [right, wrong] = ["right", "wrong"], mark = ARROW * 2 + 3;
