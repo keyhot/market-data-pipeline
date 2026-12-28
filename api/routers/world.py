@@ -22,6 +22,7 @@ from api.renderer_choice import (
 from api.responses import ApiResponse
 from api.shared import _SYMBOL_PATTERN, _validated_symbol, logger
 from api.templating import _TEMPLATES_DIR, _render_template
+from core.coins import coin_name
 from core.contracts.market import get_price_bars
 from core.contracts.market_facts import get_day_stats, get_hour_wipeout
 from core.contracts.signals import (
@@ -303,9 +304,9 @@ def world_state(limit: int = Query(500, ge=1, le=2000), room: bool = False):
     if not events:
         raise NoDataFoundError("No world events recorded yet")
     state = attach_reactions(project_state(events))
-    # KI-012: the model's on-screen accuracy comes from the SAME last-N-resolved
-    # basis as the overlay strips (not the event-window fold), so the room and the
-    # strips agree. Enrichment — never let it break the state.
+    # KI-012: the model's on-screen accuracy comes from the SAME newest judged
+    # guesses as the record screen and the overlay strip (not the event-window
+    # fold), so every page agrees. Enrichment — never let it break the state.
     predict_symbols: list[str] = []
     tickers: list = []
     try:
@@ -342,6 +343,7 @@ def world_state(limit: int = Query(500, ge=1, le=2000), room: bool = False):
 @router.get("/overlay/signals", response_class=HTMLResponse)
 def overlay_signals():
     """OBS Browser Source strip (~1920x120): live signals + track record."""
+    # The page reads `/world/state?room=1` and shows them in the room's own words.
     symbols = [
         spec.symbol.upper()
         for spec in load_watchlist().tickers
@@ -349,7 +351,11 @@ def overlay_signals():
     ]
     deduped = list(dict.fromkeys(symbols))
     return HTMLResponse(
-        _render_template("overlay_signals.html", {"__SYMBOLS__": json.dumps(deduped)})
+        _render_template(
+            "overlay_signals.html",
+            {"__COINS__": _json_for_script(
+                [[s, coin_name(s) or s.removesuffix("USDT")] for s in deduped])},
+        )
     )
 
 

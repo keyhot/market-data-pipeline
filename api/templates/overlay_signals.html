@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Signals — Market Data Pipeline</title>
+  <title>Robot's guesses — Market Data Pipeline</title>
   <style>
     :root { color-scheme: dark; }
     __THEME_VARS__
     body { margin: 0; background: var(--bg); color: var(--fg);
            font-family: system-ui, sans-serif; overflow: hidden; }
-    /* 120px tall, mounted 1920 wide twice and 960 wide once: the cells share
-       whatever width is left after the label, so a third predict symbol
+    /* 120px tall, mounted 1920 wide in all three live scenes: the cells share
+       whatever width is left after the label, so a third coin
        narrows the strip instead of silently overflowing it. */
     /* Same reason as the rail: OBS drops the body background, so the band
        paints its own — a lower third has to sit on something. */
@@ -22,31 +22,34 @@
     #label .sub { color: var(--neutral); font-size: 0.8rem; }
     .cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column;
             gap: 0.35rem; container-type: inline-size; }
+    .record { flex-grow: 1.5; }     /* twenty dots and what they are */
     .row1 { display: flex; align-items: baseline; gap: 0.65rem; }
     .row2 { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
     .sym { font-weight: 700; font-size: 1.55rem; letter-spacing: 0.01em; }
-    .dir { font-size: 1.35rem; }
+    .call { font-size: 1.35rem; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; }
     .dir-up { color: var(--up); } .dir-down { color: var(--down); }
-    .prob { color: var(--neutral); font-size: 1.05rem;
-            font-variant-numeric: tabular-nums; }
+    .detail { color: var(--neutral); font-size: 1.05rem; white-space: nowrap;
+              overflow: hidden; text-overflow: ellipsis; }
     .dots { display: flex; gap: 5px; flex: 0 0 auto; }
     .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
     .dot.win { background: var(--up); } .dot.loss { background: var(--down); }
-    /* The dots are the model's record and nothing on screen said so. */
-    .dotlabel { color: var(--muted); font-size: 0.78rem; white-space: nowrap;
+    /* The dots are the robot's record and nothing on screen said so. */
+    .dotlabel { color: var(--neutral); font-size: 0.85rem; white-space: nowrap;
                 flex: 0 1 auto; min-width: 0; overflow: hidden; }
-    .stats { color: var(--neutral); font-size: 0.92rem; white-space: nowrap;
-             flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis;
+    .count { font-size: 1.35rem; white-space: nowrap;
              font-variant-numeric: tabular-nums; }
-    /* event-focus mounts this strip at 960 instead of 1920, and at that width
-       the row ran out of room and ellipsised the END of it — dropping the hit
-       rate, the one number on this strip that is the whole point, to keep a
-       caption. The caption goes first instead. */
+    /* When the strip gets narrow the caption goes first, never the count: the
+       count is the honest record this strip exists to show. */
     @container (max-width: 430px) {
       .dotlabel { display: none; }
+    }
+    @container (max-width: 330px) {
       .dots { gap: 4px; }
-      .dot { width: 11px; height: 11px; }
-      .stats { font-size: 0.86rem; }
+      .dot { width: 10px; height: 10px; }
+      .dot:nth-child(-n + 10) { display: none; }
+      .count, .call { font-size: 0.95rem; }
+      .detail { font-size: 0.8rem; }
     }
     /* A resolution is the one moment this strip changes; without it the dots
        just differ between two glances. One dot, once — never a strip-wide flash. */
@@ -58,10 +61,10 @@
        on air in all three live scenes — so the credit rides along instead of
        costing three more browser sources (KI-013: they all share one Chromium
        and six connections per origin). Fixed width so a long title cannot
-       squeeze the model cells, which are the point of the strip. */
-    /* order, not DOM position: the model cells are appended to #strip at
+       squeeze the guesses, which are the point of the strip. */
+    /* order, not DOM position: the cells are appended to #strip at
        runtime, so without this the credit would sit between the label and the
-       symbols instead of at the far end. */
+       coins instead of at the far end. */
     #np { order: 99; flex: 0 0 auto; display: none; align-items: center; gap: 0.55rem;
           max-width: 250px; padding-left: 1.2rem; margin-right: 0.5rem;
           /* Lifts the credit clear of the simulation disclaimer pinned to the
@@ -89,8 +92,8 @@
 <body>
   <div id="strip">
     <div id="label">
-      <span class="kicker">Model calls</span>
-      <span class="sub">live predictions, scored on the close</span>
+      <span class="kicker">Robot's guesses</span>
+      <span class="sub">said before, checked after</span>
     </div>
     <div id="np">
       <span class="ico">&#9835;</span>
@@ -101,81 +104,91 @@
       </div>
     </div>
   </div>
-  <p class="note">signal-based simulation — not broker P&amp;L</p>
+  <p class="note">a simulation, no real money</p>
   <script>
-    const SYMBOLS = __SYMBOLS__;
+    // The strip draws the facts of the room above it and words nothing itself: the
+    // same open guess, the same record, the same count (KI-133). Python writes them.
+    const COINS = __COINS__;
+    const DOTS = 20;
     const strip = document.getElementById("strip");
-    const cells = {};
 
-    function makeCell(symbol) {
-      const cell = document.createElement("div");
-      cell.className = "cell";
-      const row1 = document.createElement("div");
-      row1.className = "row1";
-      const sym = document.createElement("span");
-      sym.className = "sym";
-      sym.textContent = symbol;
-      const dir = document.createElement("span");
-      dir.className = "dir";
-      const prob = document.createElement("span");
-      prob.className = "prob";
-      row1.append(sym, dir, prob);
-      const row2 = document.createElement("div");
-      row2.className = "row2";
-      const dots = document.createElement("div");
-      dots.className = "dots";
-      for (let i = 0; i < 10; i++) {
-        const d = document.createElement("span");
-        d.className = "dot";
-        dots.appendChild(d);
-      }
-      const dotlabel = document.createElement("span");
-      dotlabel.className = "dotlabel";
-      dotlabel.textContent = "last 10 resolved";
-      const stats = document.createElement("div");
-      stats.className = "stats";
-      row2.append(dots, dotlabel, stats);
-      cell.append(row1, row2);
-      strip.appendChild(cell);
-      cells[symbol] = { dir, prob, dots, stats };
-      return cells[symbol];
+    function el(name, ...kids) {
+      const made = document.createElement("div");
+      made.className = name;
+      made.append(...kids);
+      return made;
     }
 
-    function render(symbol, data, settled) {
-      const cell = cells[symbol] || makeCell(symbol);
-      const latest = data.signals[0];
-      if (latest) {
-        cell.dir.textContent = latest.direction === "up" ? "▲" : "▼";
-        cell.dir.className = "dir " + (latest.direction === "up" ? "dir-up" : "dir-down");
-        cell.prob.textContent = "p=" + latest.probability.toFixed(2);
+    const cells = COINS.map(([symbol, name]) => {
+      const sym = el("sym"), call = el("call"), detail = el("detail");
+      sym.textContent = name;
+      strip.appendChild(el("cell", el("row1", sym, detail), el("row2", call)));
+      return { symbol, call, detail };
+    });
+    const count = el("count"), dots = el("dots"), dotlabel = el("dotlabel");
+    for (let i = 0; i < DOTS; i++) dots.appendChild(el("dot"));
+    dotlabel.textContent = `last ${DOTS}, newest on the right`;
+    strip.appendChild(el("cell record", el("row1", count), el("row2", dots, dotlabel)));
+
+    let facts = null, heardAt = 0, marksShown = null;
+
+    function drawRecord(record) {
+      const marks = record?.marks ?? [];
+      count.textContent = record?.marks
+        ? `${record.note.join(" ")}: ${record.right} ${record.words[0]}, ` +
+          `${record.wrong} ${record.words[1]}`
+        : (record?.quiet ?? []).join(" ");
+      const newest = marks.slice(-DOTS), empty = DOTS - newest.length;
+      for (let i = 0; i < DOTS; i++) {
+        dots.children[i].className =
+          i < empty ? "dot" : "dot " + (newest[i - empty] ? "win" : "loss");
       }
-      const resolved = data.signals.filter(s => s.outcome).slice(0, 10);
-      const dots = cell.dots.children;
-      for (let i = 0; i < 10; i++) {
-        dots[i].className = "dot" +
-          (resolved[i] ? " " + resolved[i].outcome : "");
+      // Once, and only for a guess judged while we watched: not on the first draw.
+      const all = marks.join("");
+      if (marksShown && all && all !== marksShown) {
+        dots.children[DOTS - 1].classList.add("settled");
       }
-      if (settled && resolved[0]) dots[0].classList.add("settled");
-      const acc = data.accuracy;
-      cell.stats.textContent = acc.resolved
-        ? `hit ${(acc.hit_rate * 100).toFixed(0)}% of ${acc.resolved}` +
-          ` · streak ${acc.current_streak} ${acc.streak_outcome}`
-        : "no resolved signals yet";
+      marksShown = all || marksShown;
     }
 
-    async function refresh(symbol, settled) {
-      const response = await fetch(`/signals/${symbol}?limit=30`);
-      if (!response.ok) { await response.text(); makeCell(symbol).stats.textContent = "no signals yet"; return; }
-      const { data } = await response.json();
-      render(symbol, data, settled);
+    function draw() {
+      if (!facts) return;
+      // Nobody has answered for so long that an open guess may be over. The facts
+      // bring the words for that case along; a record does not grow old.
+      const old = Date.now() - heardAt > facts.keeps * 1000;
+      const { calls, call_lines: lines } = old ? facts.later : facts;
+      for (const { symbol, call, detail } of cells) {
+        const way = calls[symbol]?.direction;
+        call.textContent = lines[symbol]?.value ?? "";
+        call.className = way ? `call dir-${way}` : "call";
+        detail.textContent = lines[symbol]?.detail ?? "";
+      }
     }
 
-    SYMBOLS.forEach((symbol) => refresh(symbol, false));
+    // Polled, not an EventSource: a new guess sends no event, and the browser has
+    // only six connections for all sources together (KI-013). The time limit is
+    // shorter than the poll, so two questions are never open at once.
+    async function refresh() {
+      try {
+        const response = await fetch("/world/state?room=1",
+                                     { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) { await response.text(); return; }
+        const { data } = await response.json();
+        if (!data?.room?.facts) return;
+        facts = data.room.facts;
+        heardAt = Date.now();
+        drawRecord(facts.panels?.record);
+      } catch (err) {
+        // The next poll asks again; `draw` says when the last answer is too old.
+      } finally {
+        draw();
+      }
+    }
 
-    // The music credit. Polled, not an EventSource: this strip already holds
-    // the page's one SSE connection open for signal resolutions, and a track
-    // changes about every 90 seconds — a 15s poll is well inside the budget
-    // and costs no persistent connection.
+    refresh();
+    setInterval(refresh, 15000);
+
+    // The music credit, polled too: a track changes about every 90 seconds.
     const np = document.getElementById("np");
     const npTitle = document.getElementById("np-title");
     const npArtist = document.getElementById("np-artist");
@@ -198,15 +211,6 @@
 
     refreshNowPlaying();
     setInterval(refreshNowPlaying, 15000);
-
-    const source = new EventSource("/stream/world/events");
-    source.onmessage = (event) => {
-      const worldEvent = JSON.parse(event.data);
-      if (worldEvent.event_type === "signal_resolved" &&
-          SYMBOLS.includes(worldEvent.symbol)) {
-        refresh(worldEvent.symbol, true);
-      }
-    };
   </script>
 </body>
 </html>

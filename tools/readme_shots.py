@@ -559,7 +559,7 @@ def _install_fakes() -> None:
             "streak_outcome": done[0]["outcome"] if done else None,
         }
 
-    def get_model_accuracy(symbols, interval="1m", window=50):
+    def get_model_accuracy(symbols, interval="1m", window=100):
         recent = [e for e in events if e["event_type"] == "signal_resolved"][:window]
         wins = sum(e["payload"]["outcome"] == "win" for e in recent)
         return {

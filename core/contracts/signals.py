@@ -105,33 +105,34 @@ def get_all_signal_accuracy(symbols: list[str], interval: str = "1m") -> list[di
 
 
 def get_model_accuracy(
-    symbols: list[str], interval: str = "1m", window: int = 50
+    symbols: list[str], interval: str = "1m", window: int = 100
 ) -> dict:
-    """The model's combined track record over the last `window` resolved signals
-    **per symbol**, summed. `window` defaults to 50 to match the overlay strip's
-    get_signal_accuracy default, so the /world room's per-symbol numbers are
-    IDENTICAL to the strips and the combined is a clean aggregate — one honest
-    record on screen (KI-012: the room previously folded signal_resolved events
-    over a mixed event-window, showing a third, disagreeing number)."""
-    per = {s.upper(): get_signal_accuracy(s, interval, window) for s in symbols}
-    wins = sum(a["wins"] for a in per.values())
-    resolved = sum(a["resolved"] for a in per.values())
+    """The model's record over the newest `window` judged signals of all `symbols`
+    together: the rows of `get_judged_calls`, which the 3D room's record screen and
+    the signals strip count too, so every page on air shows one number (KI-012,
+    KI-133). It was 50 per symbol, which is another 100 whenever one coin was
+    guessed more often than the other."""
+    per = {s.upper(): {"resolved": 0, "wins": 0, "hit_rate": None} for s in symbols}
+    for row in get_judged_calls(symbols, window, interval):
+        own = per[row["symbol"]]
+        own["resolved"] += 1
+        own["wins"] += row["outcome"] == "win"
+        own["hit_rate"] = own["wins"] / own["resolved"]
+    wins = sum(own["wins"] for own in per.values())
+    resolved = sum(own["resolved"] for own in per.values())
     return {
         "window": window,
         "resolved": resolved,
         "wins": wins,
         "losses": resolved - wins,
         "hit_rate": wins / resolved if resolved else None,
-        "per_symbol": {
-            s: {"resolved": a["resolved"], "wins": a["wins"], "hit_rate": a["hit_rate"]}
-            for s, a in per.items()
-        },
+        "per_symbol": per,
     }
 
 
 def get_signal_record(interval: str = "1m") -> dict:
     """The model's ALL-TIME record of resolved calls, for the public title
-    (`stream.broadcast.metadata`). Not windowed: the on-air strips show the last 50,
+    (`stream.broadcast.metadata`). Not windowed: the on-air pages show the last 100,
     this is every call ever scored. `since` is the first resolved call's date;
     `horizon_bars` is the latest call's horizon."""
     with get_pool().connection() as conn:

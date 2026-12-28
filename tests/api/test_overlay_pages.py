@@ -26,9 +26,8 @@ def test_overlay_signals_renders_predict_symbols():
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert '["BTCUSDT", "ETHUSDT"]' in response.text
-    assert "__SYMBOLS__" not in response.text
-    assert "signal-based simulation" in response.text
+    assert '[["BTCUSDT", "Bitcoin"], ["ETHUSDT", "Ethereum"]]' in response.text
+    assert "__COINS__" not in response.text
 
 
 def test_overlay_signals_excludes_non_predict_and_invalid_symbols():
@@ -44,7 +43,7 @@ def test_overlay_signals_excludes_non_predict_and_invalid_symbols():
     with patch("api.routers.world.load_watchlist", return_value=watchlist):
         response = client.get("/overlay/signals")
 
-    assert '["BTCUSDT"]' in response.text
+    assert '[["BTCUSDT", "Bitcoin"]]' in response.text
 
 
 def test_overlay_events_renders():
@@ -188,8 +187,8 @@ def test_both_overlays_say_what_they_are_showing():
     assert "Live events" in events
     with patch("api.routers.world.load_watchlist", return_value=_watchlist()):
         signals = client.get("/overlay/signals").text
-    assert "Model calls" in signals
-    assert "last 10 resolved" in signals   # the dots, named
+    assert "Robot's guesses" in signals
+    assert "newest on the right" in signals   # the dots, named
 
 
 def test_signal_cells_share_the_strip_width():
@@ -214,13 +213,14 @@ def test_neither_overlay_nests_the_theme_block_in_another_rule():
 
 def test_the_strip_drops_the_caption_before_the_number():
     """At the 960-wide mount the row ran out of room and ellipsised its END —
-    losing `hit 44% of 50`, the honest record this strip exists to show, while
+    losing the count, the honest record this strip exists to show, while
     keeping the caption that explains the dots. Priority is explicit now."""
     with patch("api.routers.world.load_watchlist", return_value=_watchlist()):
         body = client.get("/overlay/signals").text
-    narrow = re.search(r"@container[^{]*\{(.*?)\n    \}", body, re.S).group(1)
-    assert ".dotlabel { display: none; }" in narrow
-    assert "display: none" not in narrow.split(".stats")[-1]
+    narrow = re.findall(r"@container[^{]*\{(.*?)\n    \}", body, re.S)
+    assert ".dotlabel { display: none; }" in narrow[0]     # the widest step first
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(narrow))
+    assert not any(".count" in name and "display: none" in rule for name, rule in rules)
 
 
 def test_the_rail_says_when_it_cannot_reach_the_world():
