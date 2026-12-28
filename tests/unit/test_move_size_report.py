@@ -54,11 +54,13 @@ def test_judged_rows_end_where_the_window_ends():
     assert rows["big"].notna().all()
 
 
-def test_bars_from_outside_the_window_are_refused():
+@pytest.mark.parametrize("early, late", [("1D", "0D"), ("0D", "1min")])
+def test_bars_from_outside_the_window_are_refused(early, late):
     window = report.REHEARSAL
-    early = _bars(window.load_from - pd.Timedelta("1D"), window.end)
+    bars = _bars(window.load_from - pd.Timedelta(early),
+                 window.end + pd.Timedelta(late))
     with pytest.raises(ValueError, match="outside"):
-        report.scored_rows(early, window)
+        report.scored_rows(bars, window)
 
 
 def test_training_answers_end_before_the_cut():

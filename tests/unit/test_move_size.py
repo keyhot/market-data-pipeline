@@ -126,6 +126,16 @@ def test_too_many_missing_minutes_do(bars, model):
     assert ms.guess(bars.iloc[: t + 1].drop(six_percent), model) is None
 
 
+def test_the_usual_move_needs_its_own_moves(bars, model):
+    """Forty lost bars, all on one minute of the quarter hour: 0.4 % of the
+    bars, but 6 % of the moves that guesses on that minute are measured by."""
+    t = WEEK + 900
+    lost = bars.index[t - 1500 - 15 * np.arange(40)]
+    holed = bars.iloc[: t + 1].drop(lost)
+    assert ms.guess(holed, model) is None
+    assert ms.guess(holed.iloc[:-1], model) is not None
+
+
 def test_a_minute_without_trades_is_a_missing_minute(bars):
     t = WEEK + 900
     silent = bars.copy()

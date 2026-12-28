@@ -57,6 +57,8 @@ def test_a_wide_interval_fails_even_with_a_good_average():
     wide = copy.deepcopy(result)
     wide["published"]["right"] = [0.75, 0.64, 0.86]
     assert judge.verdict(result)["right"] and not judge.verdict(wide)["right"]
+    wide["brier"]["gain"] = [0.01, -0.001, 0.02]
+    assert judge.verdict(result)["brier"] and not judge.verdict(wide)["brier"]
 
 
 def test_the_brier_score_counts_every_minute_not_only_published_ones():
