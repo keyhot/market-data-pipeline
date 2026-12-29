@@ -581,3 +581,138 @@ def test_an_unwritable_status_never_stops_the_manager(monkeypatch, tmp_path, cap
     assert all(str(blocker) in r.error for r in ours)
     # Nothing was redirected to the default path.
     assert not (tmp_path / "data").exists()
+
+
+# --- KI-135: a broadcast made while OBS is already sending ---------------------
+
+
+class _Call:
+    def __init__(self, run):
+        self.execute = run
+
+
+class YouTubeRules:
+    """The API below our real client, with YouTube's own rules for going live:
+
+    * the monitor stream is ON unless `insert` turns it off;
+    * with it on, `live` is only reachable from `testing` (invalidTransition);
+    * auto-start fires when the signal BEGINS, so it never comes here;
+    * an accepted `live` reads `liveStarting` for `slow` reads, then `live`.
+    """
+
+    def __init__(self, slow=1):
+        self.slow, self.made, self.refused = slow, [], 0
+
+    liveBroadcasts = liveStreams = lambda self: self
+
+    def insert(self, part, body):
+        def run():
+            monitor = body["contentDetails"].get("monitorStream", {})
+            item = {
+                "id": f"b{len(self.made) + 1}",
+                "status": {"lifeCycleStatus": "ready"},
+                "contentDetails": {},
+                "monitor": monitor.get("enableMonitorStream", True),
+            }
+            self.made.append(item)
+            return item
+
+        return _Call(run)
+
+    def _one(self, broadcast_id):
+        return next(b for b in self.made if b["id"] == broadcast_id)
+
+    def bind(self, id, streamId, part):
+        def run():
+            self._one(id)["contentDetails"]["boundStreamId"] = streamId
+            return self._one(id)
+
+        return _Call(run)
+
+    def transition(self, broadcastStatus, id, part):
+        def run():
+            item = self._one(id)
+            if item["status"]["lifeCycleStatus"] != "ready" or item["monitor"]:
+                self.refused += 1
+                raise RuntimeError("Invalid transition")
+            item["status"]["lifeCycleStatus"] = "liveStarting"
+            item["left"] = self.slow
+            return item
+
+        return _Call(run)
+
+    def list(self, part, **query):
+        def run():
+            if "cdn" in part:  # liveStreams
+                return {
+                    "items": [
+                        {
+                            "id": "s1",
+                            "snippet": {"title": BroadcastConfig().stream_title},
+                            "status": {"streamStatus": "active"},
+                        }
+                    ]
+                }
+            for item in self.made:
+                if item["status"]["lifeCycleStatus"] == "liveStarting":
+                    item["left"] -= 1
+                    if item["left"] < 0:
+                        item["status"]["lifeCycleStatus"] = "live"
+            wanted = query.get("id")
+            return {"items": [b for b in self.made if wanted in (None, b["id"])]}
+
+        return _Call(run)
+
+
+def _drive(api, ticks, state=None, start=0):
+    """The real client, fetch, policy and apply, one tick every 30 seconds."""
+    from stream.broadcast.youtube_client import YouTubeLiveClient
+
+    client = object.__new__(YouTubeLiveClient)
+    client._yt = api
+    state, config, seen = state or _state(), BroadcastConfig(), []
+    for n in range(start, start + ticks):
+        now = BASE + timedelta(seconds=30 * n)
+        service.tick_once(
+            service.fetch_yt_state(client, state, config),
+            True,
+            state,
+            config,
+            now,
+            lambda actions, st, at: service.apply(
+                actions,
+                st,
+                client,
+                lambda events: seen.extend(e["event_type"] for e in events),
+                config,
+                at,
+            ),
+        )
+    return state, seen
+
+
+def test_a_broadcast_made_while_obs_is_already_sending_goes_live():
+    api = YouTubeRules()
+    state, seen = _drive(api, ticks=6)
+    assert state.current_lifecycle == "live"
+    assert api.refused == 0 and len(api.made) == 1
+    assert seen == ["broadcast_created", "broadcast_live"]
+
+
+def test_a_slow_go_live_is_waited_for_not_replaced():
+    """`liveStarting` outlasts the create backoff here; a second broadcast on
+    the same key is KI-086."""
+    api = YouTubeRules(slow=12)
+    state, seen = _drive(api, ticks=20)
+    assert [b["id"] for b in api.made] == ["b1"]
+    assert state.current_lifecycle == "live"
+    assert seen == ["broadcast_created", "broadcast_live"]
+
+
+def test_a_manager_restarted_during_go_live_adopts_that_broadcast():
+    api = YouTubeRules(slow=6)
+    _drive(api, ticks=3)
+    assert api.made[0]["status"]["lifeCycleStatus"] == "liveStarting"
+    state, _ = _drive(api, ticks=8, start=3)
+    assert len(api.made) == 1
+    assert (state.current_broadcast_id, state.current_lifecycle) == ("b1", "live")

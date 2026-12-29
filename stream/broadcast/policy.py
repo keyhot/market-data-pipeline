@@ -28,10 +28,15 @@ from datetime import datetime, timedelta
 
 # Lifecycle values the YouTube Data API returns for a persistent broadcast.
 # "ready"/"testing" = bound, waiting for stream activity → eligible to go live.
+# "testStarting"/"liveStarting" = YouTube is moving it; nothing to do but wait.
+#   Reading them as unusable would create a second broadcast on the same key
+#   when the move outlasts the create backoff (KI-135, KI-086).
 # "live"           = public, streaming.
 # "complete"       = ended; the persistent broadcast can be replaced.
 # Anything else    = not currently usable; treated as "needs (re)creation".
-_HEALTHY_LIFECYCLES = frozenset({"ready", "testing", "live"})
+_HEALTHY_LIFECYCLES = frozenset(
+    {"ready", "testStarting", "testing", "liveStarting", "live"}
+)
 # Bound and waiting to go live — the lifecycles a live duplicate can strand.
 _WAITING_LIFECYCLES = frozenset({"ready", "testing"})
 

@@ -167,6 +167,11 @@ class YouTubeLiveClient:
                 "enableAutoStart": True,
                 "enableAutoStop": False,
                 "enableDvr": True,
+                # KI-135: on by default, and then YouTube refuses `live` until
+                # the broadcast has been through `testing`. Auto-start skips
+                # that, but only fires when the signal BEGINS: with OBS already
+                # sending, `transition(live)` is the only way out of `ready`.
+                "monitorStream": {"enableMonitorStream": False},
             },
         }
         item = (
