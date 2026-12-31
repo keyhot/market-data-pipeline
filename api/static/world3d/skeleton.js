@@ -11,7 +11,8 @@ export const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] *
 export const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const comb = (a, x, b, y) => [a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y];
 
-export const BONE = { thigh: .44, shin: .435, arm: .285, fore: .25, hipHalf: .088, waist: .12, chest: .385, shoulderUp: .325, shoulderHalf: .176, neck: .085 };
+// A man of 1.79 m, bones by the usual shares of a man's height (upper arm .17, trunk .26, shoulders .21 between the joints).
+export const BONE = { thigh: .44, shin: .435, arm: .305, fore: .258, hipHalf: .090, waist: .13, chest: .405, shoulderUp: .345, shoulderHalf: .188, neck: .099 };
 
 /** yaw>0 turns to us, lean>0 leans back, roll>0 tips towards us */
 export function frame([yaw, lean, roll]) {

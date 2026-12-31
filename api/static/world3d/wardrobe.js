@@ -8,13 +8,14 @@ import { NONE, Posed } from "./mover.js";
 import { views } from "./pack.js";
 import { kind, paint } from "./paint.js";
 import { MOVER_FRAG } from "./shaders.js";
-import { MATERIALS, PRIMS } from "./trader_core.js";
+import { MATERIALS, ONLY, PRIMS } from "./trader_core.js";
 
 const N = MATERIALS.length, GRID = 32767;
 const PLACE = `in float aM; uniform mat4 uAt;`;
-const VERT = `${PLACE} uniform vec4 uMA[${N}], uMB[${N}]; uniform float uDot; out vec3 vP, vN, vO; flat out vec4 vA; flat out float vNo;
-  void main(){ int m = int(aM + .5); vec4 mv = modelViewMatrix * (uAt * vec4(position, 1.)); vP = mv.xyz; vN = normalMatrix * (mat3(uAt) * normal);
-    vO = position; vA = uMA[m]; vNo = uMB[m].x; mv.z += uMB[m].y; gl_Position = projectionMatrix * mv; gl_PointSize = uMB[m].z * (uDot > 0. ? ceil(uDot / gl_Position.w - .08) : 1.); }`;
+const VERT = `${PLACE} uniform vec4 uMA[${N}], uMB[${N}]; uniform vec2 uDot; out vec3 vP, vN, vO; flat out vec4 vA; flat out float vNo;
+  void main(){ int k = int(aM + .5), m = k % ${ONLY.far}; bool only = k != m; vec4 mv = modelViewMatrix * (uAt * vec4(position, 1.)); vP = mv.xyz; vN = normalMatrix * (mat3(uAt) * normal);
+    vO = position; vA = uMA[m]; vNo = uMB[m].x; mv.z += uMB[m].y; gl_Position = projectionMatrix * mv; gl_PointSize = uMB[m].z * (uDot.x > 0. && !(only && uDot.y > 0.) ? ceil(uDot.x / gl_Position.w - .08) : 1.);
+    if (only && (k >= ${ONLY.near}) != (uDot.y > 0.)) gl_Position = vec4(2., 2., 2., 1.); }`;
 const CAST = `${PLACE} void main(){ gl_Position = projectionMatrix * (modelViewMatrix * (uAt * vec4(position, 1.))); }`;
 
 const make = { torus: (d) => new THREE.TorusGeometry(...d.args).rotateX(d.rotateX), cylinder: (d) => new THREE.CylinderGeometry(...d.args),
@@ -40,7 +41,7 @@ export function makeWardrobe() {
     B.push(new THREE.Vector4(u.uNo.value, u.uBias.value, u.uPt.value, 0));
     m.dispose();
   });
-  const light = new THREE.Vector4(0, 0, 0, 0), low = { value: 0 }, dot = { value: 0 }, prims = Object.fromEntries(Object.entries(PRIMS).map(([name, d]) => [name, make[d.type](d)]));
+  const light = new THREE.Vector4(0, 0, 0, 0), low = { value: 0 }, dot = { value: new THREE.Vector2() }, prims = Object.fromEntries(Object.entries(PRIMS).map(([name, d]) => [name, make[d.type](d)]));
   const material = (vertexShader, fragmentShader, at, more = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
     vertexShader, fragmentShader, uniforms: { uAt: { value: at }, uMA: { value: A }, uMB: { value: B }, uHis: { value: light }, uLow: low, uDot: dot }, ...more });
   // One of his bodies is shown at a time, so all share these; `placed` says where it is.
@@ -90,7 +91,7 @@ export function makeWardrobe() {
   }
   const lit = (now) => { light.set(within(now?.level, -1, 1), within(now?.tint, -1, 1), within(now?.glow, 0, 1), within(now?.beacon, -1, 1)); low.value = within(now?.window, 0, 1); };
   // The pixels drawn on his face lie side by side only in the whole view: from nearer, `by`
-  // times a metre's distance, each is a square of them.
-  const near = (by) => { dot.value = by; };
+  // times a metre's distance, each is a square of them. In his own close-up (`his`) his face has a finer picture.
+  const near = (by, his = false) => { dot.value.set(by, his ? 1 : 0); };
   return { lit, near, light, lowest, body: (head, buf) => new Body(head, buf) };
 }

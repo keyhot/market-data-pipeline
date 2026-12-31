@@ -8,11 +8,12 @@
 // `window`: how far the city is moved behind the glass, in pixels: the city is so far away
 // that a camera a few steps nearer sees it no larger, only from another corner.
 import { V, makeView } from "./kit.js";
+import { HIS_SHOT } from "./trader_cam.js";
 
 export const SHOTS = {
   btc: { of: [-3.12, 2.13, 0], at: [660, 165], far: 5.2, turn: -.01, high: 1.65, lens: 2.45 },
   eth: { of: [-1.23, 2.17, 0], at: [715, 150], far: 9, turn: .5, high: 1.85, lens: 4.2 },
-  trader: { of: [-1.27, 1.25, 2.42], at: [605, 215], far: 5.6, turn: .6, high: 2.2, lens: 3, window: [-10, -55] },
+  trader: HIS_SHOT,
 };
 
 export function viewOf(name, { of, at, far, turn, high, lens, window = [0, 0] }) {

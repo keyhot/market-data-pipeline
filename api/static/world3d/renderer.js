@@ -416,7 +416,7 @@ export class RoomRenderer {
     uCity.value.fromArray(shot.view.window ?? [0, 0]);
     uWetFloor.value = shot.mirror ? 1 : 0;
     this.steam.seen(shot.view);
-    this.wardrobe.near(shot.view === WIDE ? 0 : shot.view.lens * WIDE.depth(HIS_HEAD) / WIDE.lens);
+    this.wardrobe.near(shot.view === WIDE ? 0 : shot.view.lens * WIDE.depth(HIS_HEAD) / WIDE.lens, shot === this.shots.trader);
   }
   // ---- a picture
   putBack(view, boxes) {

@@ -35,7 +35,7 @@ export const POSES = {
     ...lying, place: [-1.27, 2.42, .22], rec: .36, headrest: 0,
     pelvis: [-.08, .595, 0], pelvisR: [0, -.35, 0], chestR: [.05, -.85, 0], neckR: [0, -.80, 0], headR: [.38, -.30, .0],
     handN: { at: [-.60, .655, .08], pole: [.6, -.7, .5], dir: [-.55, -.75, -.25], back: [-.7, .5, .2], curl: .5, thumb: 1.2 },
-    handF: { at: [-.626, .910, -.03], pole: [.25, -1, -.5], dir: [.22, 1, .16], back: [-1, .2, .1], curl: .7, thumb: .6 },
+    handF: { at: [-.632, .890, -.040], pole: [.25, -1, -.5], dir: [.22, 1, .16], back: [-1, .2, .1], curl: .7, thumb: .6 },
     footN: { at: [-.42, .085, .20], pole: [-1, 1, .1], turn: .3, pitch: 0, tip: 0 }, footF: { at: [-.34, .142, -.15], pole: [-1, 1, -.1], turn: -.1, pitch: -.3, tip: 0 }, face: 'tense',
   },
   pleased: {
@@ -51,6 +51,6 @@ export const POSES = {
     pelvis: [.0, .595, 0], pelvisR: [0, .62, 0], chestR: [0, .62, 0], neckR: [0, .45, 0], headR: [.50, .42, .08],
     handN: { at: [.58, 1.33, .15], pole: [-.2, .4, 1], dir: [.62, .72, -.30], back: [.8, -.3, .3], curl: .7, thumb: .4 },
     handF: { at: [.57, 1.35, -.10], pole: [-.4, .5, -1], dir: [.62, .72, .30], back: [.8, -.3, -.3], curl: .7, thumb: .4 },
-    footN: { at: [-.60, .085, .20], pole: [-1, 1, .1], turn: .25, pitch: .15, tip: 0 }, footF: { at: [-.74, .085, -.10], pole: [-1, 1, 0], turn: -.1, pitch: .15, tip: 0 }, face: 'asleep',
+    footN: { at: [-.60, .085, .20], pole: [-1, 1, .1], turn: .25, pitch: .15, tip: 0 }, footF: { at: [-.74, .085, -.10], pole: [-1, 1, 0], turn: -.1, pitch: .15, tip: 0 }, face: 'stretching',
   },
 };

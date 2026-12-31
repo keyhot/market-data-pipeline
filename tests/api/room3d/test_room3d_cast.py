@@ -232,6 +232,13 @@ def test_the_trader_is_drawn_for_the_camera_of_the_room():
         assert b[:2] == pytest.approx(a[:2], abs=0.02)
 
 
+def test_his_close_up_is_the_same_camera_for_his_face_as_for_the_room():
+    got = run_room3d("""const { SHOTS, viewOf } = await R("cameras.js"), { CLOSE } = await R("trader_cam.js"), view = viewOf("trader", SHOTS.trader); const p = [[-1.2, 1.1, 2.3], [-1.27, 1.25, 2.42], [-1.6, .5, 1.9]];
+      out({ room: p.map((q) => { const v = new THREE.Vector3(...q); return [...view.project(v), view.depth(v)]; }), his: p.map((q) => [...CLOSE.project(q), CLOSE.depth(q)]), back: p.map((q) => CLOSE.at(CLOSE.ray(...CLOSE.project(q)), CLOSE.depth(q))), p });""")
+    for a, b in zip(got["room"] + got["p"], got["his"] + got["back"], strict=True):
+        assert b == pytest.approx(a, abs=0.001)
+
+
 def test_nothing_is_exported_that_nobody_asks_for():
     """A name counts if another module, a flat page, the lab or a test uses it."""
     import re
@@ -264,18 +271,39 @@ def test_every_module_of_the_room_can_be_loaded():
 def test_no_expression_has_loose_dark_pixels_on_the_forehead():
     """Single hairs above the brows read as dirt, close by and from afar."""
     got = run_room3d("""const { FACES } = await R("faces.js"), high = {};
-      for (const [name, { at, px, more = "" }] of Object.entries(FACES)) { const dots = px.flatMap((row, r) => [...row].map((c, k) => [at[1] + r, c]));
-        for (const one of more.split(";").filter(Boolean)) { const [c, list] = one.trim().split(":"); for (const q of list.split(" ")) dots.push([+q.split(",")[1], c]); }
-        const top = (letters) => Math.min(...dots.filter(([, c]) => letters.includes(c)).map(([y]) => y)); high[name] = [top("b"), top("ikK")]; }
+      for (const [name, views] of Object.entries(FACES)) for (const [view, { at, px }] of Object.entries(views)) {
+        const dots = px.flatMap((row, r) => [...row].map((c, k) => [k, r, c])), brows = dots.filter(([, , c]) => c === "b"), x = brows.map(([k]) => k), over = dots.filter(([k, , c]) => "ikK".includes(c) && k >= Math.min(...x) && k <= Math.max(...x)); // beside them is his ear
+        high[name + " " + view] = [brows, over].map((l) => at[1] + Math.min(...l.map(([, r]) => r))); }
       out(high);""")
-    assert len(got) == 6 and {name: v for name, v in got.items() if v[1] < v[0]} == {}
+    assert len(got) == 14 and {name: v for name, v in got.items() if v[1] < v[0]} == {}
+
+
+def test_every_pose_has_a_face_of_its_own_that_lies_on_his_head():
+    """The pictures are drawn for one head, turned one way: another head or another turn leaves
+    them beside it. `far` for the whole room, `near` for his close-up, and each in one of them only."""
+    got = run_room3d("""const T = await R("trader_core.js"), C = await R("trader_cam.js"), { POSES } = await R("poses.js"), { FACES } = await R("faces.js"), off = {}, faces = {};
+      for (const [pose, { face, place }] of Object.entries(POSES)) { faces[pose] = face; const g = T.makeBody(pose), hd = T.headBody(g.joints), { toLocal } = C.placement(place);
+        for (const [view, cam] of [["far", C.WHOLE], ["near", C.CLOSE]]) { const dots = g.pts.filter((p) => (p.mat & T.ONLY[view])); let miss = 0;
+          for (const { q } of dots) { const w = g.world(q), d = cam.ray(...cam.project(w)), on = toLocal(cam.at(d, cam.depth(w) + .035)); if (Math.abs(Math.min(hd.f(...on), hd.hair(...on))) > .004) miss++; }
+          off[pose + " " + view] = [dots.length === FACES[face][view].px.join("").replaceAll(".", "").length, miss / dots.length]; } }
+      out({ off, faces });""", timeout=120)
+    assert all(pose == face for pose, face in got["faces"].items()) and len(got["off"]) == 14
+    assert {k: v for k, v in got["off"].items() if not v[0] or v[1] > .04} == {}
+
+
+def test_a_turn_never_joins_an_eye_to_its_brow():
+    got = run_room3d("""const T = await R("trader_core.js"), B = await R("bodies.js"), letter = (p) => T.MATERIALS[p.mat % 64][0].slice(3), most = {};
+      const count = (g) => { const n = {}; for (const p of g.pts) if (p.mat & T.ONLY.far) n[letter(p)] = (n[letter(p)] ?? 0) + 1; return n; };
+      for (const [a, b] of B.BLENDS) { const from = count(T.makeBody(a)), to = count(T.makeBody(b)), mid = count(T.makeBody(`${a}:${b}:0.429`)); most[a + " " + b] = "bi".split("").map((c) => mid[c] / Math.max(from[c], to[c])); }
+      out(most);""", timeout=120)
+    assert len(got) == 6 and {k: v for k, v in got.items() if max(v) > 1.6} == {}
 
 
 def test_finger_lines_are_one_step_darker_than_the_hand_and_his_head_is_beside_the_lamp_when_he_works():
     got = run_room3d("""const T = await R("trader_core.js"), C = await R("trader_cam.js"), { POSES } = await R("poses.js"), dark = {}, near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); let lines = 0;
-      for (const pose of Object.keys(POSES)) { const g = T.makeBody(pose), j = g.joints; for (const { mat, q } of g.pts) if ((near(q, j.wristN) < .13 || near(q, j.wristF) < .13) && near(q, j.head) > .17) { const name = T.MATERIALS[mat][0]; if (/^ink[2345]$/.test(name)) lines++; if (name === "ink2") dark[pose] = (dark[pose] ?? 0) + 1; } }
-      const g = T.makeBody("working"), hair = T.MATERIALS.findIndex(([name]) => name === "hair"), e = g.parts.find((p) => p.mat === hair), P = e.raw.P, m = e.matrix; let right = 0;
-      for (let i = 0; i < P.length; i += 3) right = Math.max(right, C.project(g.world([0, 1, 2].map((k) => m[k] * P[i] + m[4 + k] * P[i + 1] + m[8 + k] * P[i + 2] + m[12 + k])))[0]);
-      out({ dark, lines, past: right - C.project([-.36, 1.13, .82])[0] });""", timeout=120)
-    assert got["dark"] == {} and got["lines"] > 60
+      for (const pose of Object.keys(POSES)) { const g = T.makeBody(pose), j = g.joints; for (const { mat, q } of g.pts) if ((near(q, j.wristN) < .13 || near(q, j.wristF) < .13) && near(q, j.head) > .17) { const name = T.MATERIALS[mat % 64][0]; if (/^ink[2345]$/.test(name)) lines++; if (name === "ink2") dark[pose] = (dark[pose] ?? 0) + 1; } }
+      const g = T.makeBody("working"), head = g.parts.filter((p) => /^(hair|fade.)$/.test(T.MATERIALS[p.mat][0])); let right = 0;
+      for (const { raw: { P }, matrix: m } of head) for (let i = 0; i < P.length; i += 3) right = Math.max(right, C.project(g.world([0, 1, 2].map((k) => m[k] * P[i] + m[4 + k] * P[i + 1] + m[8 + k] * P[i + 2] + m[12 + k])))[0]);
+      out({ dark, lines, head: head.length, past: right - C.project([-.36, 1.13, .82])[0] });""", timeout=120)
+    assert got["dark"] == {} and got["lines"] > 60 and got["head"] == 4  # the long hair and the three steps of the fade
     assert got["past"] < 4      # pixels; the shade reaches 20 beyond the lamp's foot, enough to be seen as one

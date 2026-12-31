@@ -20,6 +20,8 @@ export const MATERIALS = [
   ['shoeN', 'navy', { shift: 1, look: 'shoe' }], ['soleN', 'paint', { shift: -.9 }], ['sockN', 'dark', { shift: .6 }], ['shoeF', 'navy', { shift: 1, look: 'shoe' }], ['soleF', 'paint', { shift: -.9 }], ['sockF', 'dark', { shift: .6 }],
   ['skin', 'skin', { shift: .9, look: 'skin' }], ['hair', 'hair', { shift: -.5, look: 'hair', joins: 'skin' }], ['collar', 'cloth', { shift: -1.1 }], ['handN', 'skin', { shift: .3, look: 'hand' }], ['handF', 'skin', { shift: .3, look: 'hand' }], ['neck', 'skin', { look: 'neck', joins: 'skin' }],
   ...Object.entries(INK).map(([c, glow]) => ['ink' + c, 'skin', { glow, noedge: 1 }]),
+  // his faded sides, from the hair to the skin; last, so that the numbers of the others stay
+  ['fadeA', 'hair', { shift: -.6, look: 'fadeA', joins: 'skin' }], ['fadeM', 'skin', { shift: -1.6, look: 'fadeM', joins: 'skin' }], ['fadeB', 'skin', { shift: -.6, look: 'fadeB', joins: 'skin' }],
 ];
 const NUMBER = new Map(MATERIALS.map((r, i) => [r[0], i])), m = (key) => { if (!NUMBER.has(key)) throw new Error('no material ' + key); return NUMBER.get(key); };
 /** The few shapes three.js can make from a few numbers, so they need not travel: wardrobe.js builds each once. */
@@ -42,7 +44,7 @@ const putInst = (g, prim, material, R, o) => inst(g, prim, material, basis(R, o)
 const around = (pts, r) => [[0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - r), [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + r)];
 /** where the surface is when you walk from p along dir */
 const surf = (f, p, dir) => { const d = norm3(dir); let t = 0; for (let i = 0; i < 40; i++) { const v = f(...add3(p, d, t)); if (v > -.0008) break; t += Math.max(.002, -v * .9); } return add3(p, d, t); };
-const folds = (f, list) => (x, y, z) => { let d = f(x, y, z); if (d < .04 && d > -.06) for (const k of list) d += k(x, y, z); return d; };
+const folds = (f, list, much = 1) => (x, y, z) => { let d = f(x, y, z); if (d < .04 && d > -.06) for (const k of list) d += k(x, y, z) * much; return d; };
 
 // ---------------------------------------------------------------- chair
 const PIV = [.17, .53], REC0 = Math.atan2(.62, .785);
@@ -109,16 +111,21 @@ function jeansLines(f, L, other) {
 // ---------------------------------------------------------------- sweater
 function sweaterBody(j, p) {
   const P = j.pelvisR, C = j.chestR, W = j.waist, b = p.breath || 0;
-  const ribs = egg(at(W, C, .004 + b * .003, .20, 0), [.119 + b * .007, .205, .160 + b * .003], C.F, C.U, C.S), top = egg(at(W, C, -.004, .29, 0), [.098, .085, .165], C.F, C.U, C.S);
-  const belly = egg(at(mix3(j.pelvis, W, .72), P, .012, 0, 0), [.118, .125, .150], norm3(add3(P.F, C.F)), norm3(add3(P.U, C.U)), P.S), hips = egg(at(j.pelvis, P, 0, .055, 0), [.124, .085, .168], P.F, P.U, P.S);
-  const parts = [ribs, top, belly, hips];
-  for (const k of ['N', 'F']) { const s = k === 'N' ? 1 : -1; parts.push(limb(at(j.neck, C, -.008, -.012, s * .035), mix3(j['shoulder' + k], at(j.neck, C, 0, 0, s * .1), .15), .052, .056)); }
-  const torso = blend(.07, ...parts), arm = (k) => { const a = j['shoulder' + k], e = j['elbow' + k], w = j['wrist' + k], ua = norm3(sub3(e, a)), fa = norm3(sub3(w, e)), bow = norm3(sub3(ua, fa)), bend = Math.acos(clamp(dot3(ua, fa), -1, 1)); const cut = add3(w, fa, -.004);
+  // A man's trunk under wool: ribcage, chest, shoulder blades, hips, and the cloth that falls straight from the ribs to the hem instead of following the waist.
+  const mU = norm3(add3(P.U, C.U)), mF = norm3(add3(P.F, C.F)), mS = norm3(cross3(mF, mU)).map((v) => -v);
+  const ribs = egg(at(W, C, .002 + b * .004, .215, 0), [.116 + b * .007, .215, .160 + b * .003], C.F, C.U, C.S), top = egg(at(W, C, -.010, .310, 0), [.092, .082, .172], C.F, C.U, C.S);
+  const drape = egg(at(W, { F: mF, U: mU, S: P.S }, .004, .03, 0), [.108, .31, .153], mF, mU, P.S), hips = egg(at(j.pelvis, P, -.012, .055, 0), [.114, .085, .162], P.F, P.U, P.S);
+  const parts = [ribs, top, drape, hips];
+  for (const s of [1, -1]) parts.push(egg(at(W, C, .072 + b * .005, .250, s * .070), [.044, .058, .076], C.F, C.U, C.S), egg(at(W, C, -.072, .265, s * .080), [.038, .088, .062], C.F, C.U, C.S));
+  for (const k of ['N', 'F']) { const s = k === 'N' ? 1 : -1; parts.push(limb(at(j.neck, C, -.016, .014, s * .034), add3(mix3(j['shoulder' + k], at(j.neck, C, 0, 0, s * .1), .16), C.U, .004), .044, .046)); }
+  const torso = blend(.05, ...parts), arm = (k) => { const a = j['shoulder' + k], e = j['elbow' + k], w = j['wrist' + k], ua = norm3(sub3(e, a)), fa = norm3(sub3(w, e)), bow = norm3(sub3(ua, fa)), bend = Math.acos(clamp(dot3(ua, fa), -1, 1)); const cut = add3(w, fa, -.004);
     const bu = norm3(add3(bow, ua, -dot3(bow, ua))), bf = norm3(add3(bow, fa, -dot3(bow, fa)));
-    const up = blend(.03, limb(a, e, .062, .049), egg(add3(add3(a, ua, .06), bu, .006), [.062, .085, .060], bu, ua, norm3(cross3(bu, ua)))), lo = blend(.03, limb(e, w, .047, .037), egg(add3(e, fa, .075), [.051, .085, .051], bf, fa, norm3(cross3(bf, fa)))), point = egg(add3(e, bow, .014), [.036, .038, .036]);
+    const out = add3(C.S.map((v) => v * (k === 'N' ? 1 : -1)), C.U, .45), side = norm3(add3(out, ua, -dot3(out, ua))), up = blend(.03, limb(a, e, .054, .046), egg(add3(add3(a, ua, .045), side, .006), [.058, .082, .056], norm3(cross3(side, ua)), ua, side), egg(add3(add3(a, ua, .06), bu, .006), [.058, .085, .056], bu, ua, norm3(cross3(bu, ua))),
+      egg(add3(add3(a, ua, .172), bu, -.020), [.049, .080, .062], bu, ua, norm3(cross3(bu, ua))), egg(add3(add3(a, ua, .145), bu, .021), [.052, .094, .064], bu, ua, norm3(cross3(bu, ua)))), // biceps in front, triceps behind
+      lo = blend(.03, limb(e, w, .047, .037), egg(add3(e, fa, .075), [.051, .085, .051], bf, fa, norm3(cross3(bf, fa)))), point = egg(add3(e, bow, .014), [.036, .038, .036]);
     const f = (x, y, z) => smin(smin(up(x, y, z), smax(lo(x, y, z), (x - cut[0]) * fa[0] + (y - cut[1]) * fa[1] + (z - cut[2]) * fa[2], .01), .03), point(x, y, z), .03); return { f, a, e, w, ua, fa, bow, bend, cut }; };
   const N = arm('N'), F = arm('F');
-  const seam = (A, x, y, z) => lerp(.055, .006, clamp((Math.hypot(x - A.a[0], y - A.a[1], z - A.a[2]) - .05) / .10)); // the arm grows out of the shoulder, then lies against the ribs
+  const seam = (A, x, y, z) => lerp(.040, .006, clamp((Math.hypot(x - A.a[0], y - A.a[1], z - A.a[2]) - .05) / .10)); // the arm grows out of the shoulder, then lies against the ribs
   return { torso, N, F, seam };
 }
 function sweaterFolds(b, j) {
@@ -137,24 +144,42 @@ function sweaterFolds(b, j) {
 }
 
 // ---------------------------------------------------------------- head, hands, shoes
-const Q = 1.12;
-function headBody(j) {
+export const Q = 1.05;
+/** The long hair on top, swept to his left: its shape, and its strands (in and out). a: forward, b: up, s: to his left. */
+const wave = Math.sin;
+const TOP = (E, Lm, blend) => ({ shape: blend(.022, E(-.016, .054, .003, [.088, .086, .0725]), Lm([.044, .096, -.030], [.048, .108, .010], .014, .021), Lm([.048, .108, .010], [.032, .100, .052], .021, .018), Lm([.006, .116, -.010], [-.004, .110, .044], .020, .021), Lm([-.050, .098, -.010], [-.050, .094, .036], .024, .022), Lm([.060, .090, -.006], [.056, .088, .034], .010, .010)),
+    locks: (a, b, s) => .0024 * wave(a * 190 + s * 95) + (Math.abs(s + .040) < .0045 && a > -.035 ? .006 : 0) });
+export function headBody(j) {
   const R = j.headR, C = j.head, h = (f, u, s) => at(C, R, f * Q, u * Q, s * Q), E = (f, u, s, r) => egg(h(f, u, s), r.map((v) => v * Q), R.F, R.U, R.S), Lm = (a, b, r0, r1) => limb(h(...a), h(...b), r0 * Q, r1 * Q);
-  const skull = E(-.010, .028, 0, [.092, .084, .073]), jaw = blend(.03, E(.020, -.040, 0, [.060, .058, .049]), Lm([.052, -.088, -.007], [.052, -.088, .007], .019, .019)), brow = Lm([.074, .030, -.024], [.074, .030, .024], .014, .014);
-  const nose = blend(.012, Lm([.084, .016, 0], [.102, -.020, 0], .009, .011), Lm([.090, -.024, -.006], [.090, -.024, .006], .009, .009));
-  const ears = (s) => blend(.006, E(-.010, -.004, .075 * s, [.019, .027, .011])), eN = ears(1), eF = ears(-1);
+  const two = (make) => blend(.012, make(1), make(-1));
+  const skull = blend(.012, E(-.012, .028, 0, [.094, .084, .0705]), E(.015, .057, 0, [.0665, .047, .052])), brow = Lm([.0715, .032, -.028], [.0715, .032, .028], .0120, .0120); // an upright forehead
+  const jaw = blend(.022, E(.014, -.040, 0, [.058, .056, .0445]), two((s) => Lm([-.004, -.048, .0465 * s], [.054, -.090, .0160 * s], .0145, .0150)), E(.0635, -.0920, 0, [.0205, .0165, .0195])); // the angle of the jaw, and the chin
+  const cheek = two((s) => E(.051, -.007, .0415 * s, [.021, .013, .0145])), flesh = blend(.010, E(.026, -.047, .021, [.0425, .042, .0225]), E(.026, -.047, -.021, [.0425, .042, .0225])), // the cheekbone, and the flesh from there to the corner of the mouth
+    socket = blend(.012, E(.096, .008, .034, [.017, .0095, .018]), E(.096, .008, -.034, [.017, .0095, .018]), E(.1050, .0195, 0, [.0225, .0070, .018])); // the eyes, and the dip between brow and nose
+  const nose = blend(.009, Lm([.0745, .0190, 0], [.0900, -.008, 0], .0065, .0074), Lm([.0900, -.008, 0], [.0965, -.0240, 0], .0074, .0090), Lm([.087, -.0285, -.0100], [.087, -.0285, .0100], .0070, .0070));
+  const lips = blend(.004, Lm([.0805, -.0495, -.011], [.0805, -.0495, .011], .0058, .0058), Lm([.0780, -.0615, -.009], [.0780, -.0615, .009], .0066, .0066));
+  // ears: a plate that leans back a little, a rim around it and a lobe
+  const lean = [R.F.map((v, i) => v * .97 + R.U[i] * .24), R.U.map((v, i) => v * .97 - R.F[i] * .24)], plate = (s, r) => egg(h(-.0110, .0015, .0715 * s), r.map((v) => v * Q), lean[0], lean[1], R.S);
+  const RIM = [[.002, .011, .0705], [-.0025, .0235, .0730], [-.0125, .0295, .0755], [-.0238, .0230, .0775], [-.0256, .007, .0775], [-.0178, -.0115, .0750], [-.0080, -.0235, .0710]];
+  const ears = (s) => blend(.005, plate(s, [.0145, .0262, .0060]), ...RIM.slice(1).map((q, i) => Lm([RIM[i][0], RIM[i][1], RIM[i][2] * s], [q[0], q[1], q[2] * s], i > 4 ? .0046 : .0042, i > 3 ? .0052 : .0042))), eN = ears(1), eF = ears(-1), pN = plate(1, [.0178, .0295, .0095]), pF = plate(-1, [.0178, .0295, .0095]);
   const nb = j.neck, nt = h(-.026, -.052, 0), nd = norm3(sub3(nt, nb)), neck = blend(.02, limb(add3(nb, nd, -.05), nt, .056, .052), limb(add3(nb, nd, -.05), h(-.055, -.03, 0), .046, .045));
-  const face = (x, y, z) => smin(smin(smin(skull(x, y, z), jaw(x, y, z), .05), brow(x, y, z), .04), nose(x, y, z), .012);
+  const face = (x, y, z) => smin(smin(smax(smin(smin(smin(smin(skull(x, y, z), jaw(x, y, z), .045), flesh(x, y, z), .016), brow(x, y, z), .020), cheek(x, y, z), .045), -socket(x, y, z), .014), nose(x, y, z), .011), lips(x, y, z), .010);
   const bone = (x, y, z) => smin(face(x, y, z), Math.min(eN(x, y, z), eF(x, y, z)), .006), f = (x, y, z) => smin(bone(x, y, z), neck(x, y, z), .022);
-  // hair: a cap with a parting, a quiff swept to his left, short at sides and nape
-  const cap = blend(.03, E(-.014, .036, 0, [.097, .091, .080]), E(-.050, -.014, 0, [.055, .070, .064])), quiff = blend(.03, Lm([.056, .084, -.032], [.062, .090, .024], .018, .020), Lm([.062, .090, .024], [.032, .088, .054], .019, .015));
+  // hair: long on top, the sides fade into the skin in two thinner layers, each a step nearer to its colour
+  const cap = blend(.03, E(-.014, .036, 0, [.097, .091, .0750]), E(-.050, -.014, 0, [.055, .070, .0595]));
   const local = (x, y, z) => { const d = [x - C[0], y - C[1], z - C[2]]; return [dot3(d, R.F) / Q, dot3(d, R.U) / Q, dot3(d, R.S) / Q]; };
-  const hair = (x, y, z) => { const c = cap(x, y, z); if (c > .06) return c; const [a, b, s] = local(x, y, z), t = Math.abs(s);
-    const front = a - (.054 + .010 * Math.cos(s * 38) - (b < .05 ? (.05 - b) * 1.35 : 0)), burn = Math.max(-(b + .012), a - .012); // hairline over the forehead; sideburn before the ear
+  const rise = (a) => .062 + (a > 0 ? a * .12 : a * .34); // how high the fade ends: over the ear, lower behind
+  const edge = (a, b, s) => { const t = Math.abs(s), side = a - (.054 + .010 * Math.cos(s * 38) - (b < .05 ? (.05 - b) * 1.35 : 0)), straight = (.0815 - Math.max(0, t - .040) * 1.5 + .0015 * wave(s * 260)) - b, w = clamp((t - .044) / .016), front = lerp(straight, side, w), burn = Math.max(-(b + .012), a - .012); // hairline over the forehead; sideburn before the ear
     const line = t > .058 ? Math.min(Math.max(front, .036 - b), Math.max(burn, front * .5)) : Math.max(front, .0 - b + (a < -.02 ? -.1 : 0));
-    const lock = .0035 * Math.sin(s * 95 + a * 30) + .0025 * Math.sin(b * 70 - a * 55);
-    return smin(Math.max(c + lock, Math.min(line, Math.max(a + .03, -b - .054 + (a + .03) * .45)) * Q), quiff(x, y, z) + lock, .02); };
-  return { f, bone, neck, hair, h, local, R, neckDir: nd, top: nt };
+    return Math.min(line, Math.max(a + .03, -b - .054 + (a + .03) * .45)) * Q; };
+  const cut = TOP(E, Lm, blend);
+  const hair = (x, y, z) => { const c = cap(x, y, z); if (c > .09) return c; const [a, b, s] = local(x, y, z), long = cut.shape(x, y, z) + cut.locks(a, b, s), up = (rise(a) - b) * Q;
+    return Math.max(smin(Math.max(c + cut.locks(a, b, s) * .5, edge(a, b, s)), long, .010), up + .0012 * wave(a * 330)); };
+  const layer = (thin, from, to) => (x, y, z) => { const c = cap(x, y, z); if (c > .06) return c; const [a, b, s] = local(x, y, z); return Math.max(c + thin, edge(a, b, s), (rise(a) - to - b) * Q, (b - rise(a) - from) * Q); };
+  const fadeA = layer(.0008, .012, .012), fadeM = layer(.0014, -.008, .025), fadeB = layer(.0020, -.021, .046), nape = layer(.0026, -.043, .20);
+  // What the light sees: the big planes of the face, not every dent, so light and shadow lie on it in clear shapes.
+  const mask = blend(.045, E(-.004, .012, 0, [.092, .112, .068]), E(.002, -.066, 0, [.084, .092, .0475]), E(.056, -.094, 0, [.024, .022, .022])), calm = (x, y, z) => smin(smin(mask(x, y, z), nose(x, y, z), .014), Math.min(pN(x, y, z), pF(x, y, z)), .004);
+  return { f, bone, calm, neck, hair, fadeA, fadeM, fadeB, nape, h, local, R, neckDir: nd, top: nt };
 }
 /** The painted light on a hand (paint.js): from where, as the camera sees it, and its planes. */
 export const HAND = { sun: [-.30, .75, .58], planes: [['s5', .52], ['s4', -.25], ['s3']] };
@@ -165,7 +190,7 @@ const crease = (g, round) => (q) => {
   return HAND.planes[k + 1]?.[0][1] ?? null;
 };
 function handBody(w, H, soft = 0) { // soft: the same hand as a mitten, for the light
-  const k = .86, q = (a, b, c) => [0, 1, 2].map((i) => w[i] + (H.d[i] * a + H.s[i] * b * -H.side + H.n[i] * c) * k), sg = [H.s, H.n]; // b>0: little finger side
+  const k = .94, q = (a, b, c) => [0, 1, 2].map((i) => w[i] + (H.d[i] * a + H.s[i] * b * -H.side + H.n[i] * c) * k), sg = [H.s, H.n]; // b>0: little finger side
   const tips = [], palm = blend(.02, rbox(q(.044, .002, 0), [.046 * k, .038 * k, .016 * k], .015, H.d, ...sg), limb(q(-.004, 0, 0), q(.02, 0, 0), .027, .029)), F = [];
   for (let i = 0; i < 4; i++) { const b = (i - 1.5) * .0205, L = [.074, .082, .076, .060][i], c = H.curl * [.85, 1, 1.08, 1.2][i], r = [.0112, .0115, .0112, .0100][i] * k;
     const a1 = c * .55, a2 = c * 1.45, k0 = [.084 - Math.abs(i - 1.2) * .004, b, .002], k1 = [k0[0] + Math.cos(a1) * L * .52, b * 1.06, k0[2] - Math.sin(a1) * L * .52], k2 = [k1[0] + Math.cos(a2) * L * .5, b * 1.04, k1[2] - Math.sin(a2) * L * .5]; tips.push([k0, k1, k2]); F.push(blend(.004, limb(q(...k0), q(...k1), r, r), limb(q(...k1), q(...k2), r, r * .88))); }
@@ -192,7 +217,7 @@ export function buildBody(g, p) {
   // sweater: the trunk is cut at the hem, the arms may hang past it
   const sw = sweaterBody(j, p), P = j.pelvisR, hemO = at(j.pelvis, P, 0, .028, 0), up = P.U, hemH = (x, y, z) => (x - hemO[0]) * up[0] + (y - hemO[1]) * up[1] + (z - hemO[2]) * up[2];
   add(geo('sweater' + now, () => { const both = (x, y, z) => { let d = Math.max(sw.torso(x, y, z), -hemH(x, y, z)); for (const A of [sw.N, sw.F]) d = smin(d, A.f(x, y, z), sw.seam(A, x, y, z)); return d; };
-    return skin(press(folds(both, sweaterFolds(sw, j)), .002), ...around([j.pelvis, j.neck, ...['N', 'F'].flatMap((k) => [j['shoulder' + k], j['elbow' + k], j['wrist' + k]])], .20), S, 2750); }), m('sweater', 'cloth', { look: 'cloth' }), null, g);
+    return skin(press(folds(both, sweaterFolds(sw, j)), .002), ...around([j.pelvis, j.neck, ...['N', 'F'].flatMap((k) => [j['shoulder' + k], j['elbow' + k], j['wrist' + k]])], .20), S, 3600, press(folds(both, sweaterFolds(sw, j), .22), .002)); }), m('sweater', 'cloth', { look: 'cloth' }), null, g);
   add(geo('rib' + still, () => skin(press((x, y, z) => { const h = hemH(x, y, z); return Math.max(sw.torso(x, y, z) - .005, h - .034, -.006 - h); }, .000), ...around([j.pelvis, j.waist], .20), .0085, 460)), m('rib', 'cloth', { shift: -1.1 }), null, g);
     for (const k of ['N', 'F']) { const A = sw[k], x = norm3(cross3(A.fa, A.bow)); putInst(g, 'cuff', m('cuff' + k, 'cloth', { shift: -1.1 }), { F: x.map((v) => -v), U: A.fa, S: cross3(x, A.fa) }, A.cut); }
   // jeans
@@ -208,9 +233,10 @@ export function buildBody(g, p) {
     drawLines(g, (x, y, z) => Math.min(s.upper(x, y, z), bare(x, y, z) - .012), [.034, .054, .074].map((a) => ['l', ...[-.013, .015].map((b) => surf(s.upper, s.q(a, -.045, b), ft.n))]), .03); }
   // head: stiff; the neck is made for each body
   const hd = headBody(j), own = () => headBody({ headR: HOME, head: [0, 0, 0], neck: [.02, -.2, 0] }), box = [[-.19, -.17, -.17], [.19, .21, .17]];
-  put(g, geo('head', () => skin(own().bone, ...box, .0065, 1150)), m('skin', 'skin', { shift: .9, look: 'skin' }), j.headR, j.head);
+  put(g, geo('head', () => skin(own().bone, ...box, .0048, 3000, own().calm)), m('skin', 'skin', { shift: .9, look: 'skin' }), j.headR, j.head);
   add(geo('neck' + now + JSON.stringify([neckR, headR]), () => skin((x, y, z) => Math.max(hd.neck(x, y, z), -.004 - sw.torso(x, y, z)), ...around([j.neck, hd.top], .08), .009, 180)), m('neck'), null, g);
-  put(g, geo('hair', () => skin(own().hair, ...box, .0065, 900)), m('hair', 'hair', { shift: -.5, look: 'hair' }), j.headR, j.head);
+  put(g, geo('hair', () => skin(own().hair, ...box, .0048, 2600)), m('hair'), j.headR, j.head);
+  for (const k of ['fadeA', 'fadeM', 'fadeB', 'nape']) put(g, geo(k, () => skin(own()[k], ...box, .0048, 1100, own().calm)), m(k === 'nape' ? 'skin' : k), j.headR, j.head);
   const cn = norm3(add3(hd.neckDir, j.chestR.U, .8)), cx = norm3(cross3(cn, j.chestR.F)); // ribbed neckband
   putInst(g, 'collar', m('collar', 'cloth', { shift: -1.1 }), { F: cx.map((v) => -v), U: cn, S: cross3(cx, cn) }, add3(j.neck, hd.neckDir, .018));
   // hands: nothing of them reaches back past the cuff
@@ -229,7 +255,9 @@ export function poseOf(spec) {
   const [n, b] = spec.split('*'), [a, c, t] = n.split(':'), A = POSES[a], p = c ? mixPose(A, POSES[c], +t) : { ...A }; p.face = c && +t >= .5 ? POSES[c].face : A.face; p.home = c && +t >= .5 ? POSES[c] : A; p.breath = +(b || 0); return p;
 }
 /** What a body is while it is being made: parts and primitives (in the chair's frame), points (his face and laces), and where he stands. */
-export const newBody = (place) => { const g = { parts: [], insts: [], pts: [], place, ...placement(place) }; g.world = g.toWorld; g.local = g.toLocal; g.points = (letter, q) => g.pts.push({ mat: m('ink' + letter), q }); return g; };
+/** A drawn pixel that is for one picture only carries this on top of its material's number (wardrobe.js). */
+export const ONLY = { far: 64, near: 128 };
+export const newBody = (place) => { const g = { parts: [], insts: [], pts: [], place, ...placement(place) }; g.world = g.toWorld; g.local = g.toLocal; g.points = (letter, q, which) => g.pts.push({ mat: m('ink' + letter) + (which ? ONLY[which] : 0), q }); return g; };
 /** One finished body with its chair, in place, not yet in the room. */
 export function makeBody(spec) {
   const p = poseOf(spec), g = newBody(p.place), t = performance.now(); buildBody(g, p); g.ms = performance.now() - t; g.spec = spec; return g;
