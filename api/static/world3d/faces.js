@@ -2,7 +2,8 @@
 // deep shade, b brow, i lash and mouth, k and K pupil, w white of the eye, m inside the mouth.
 // `far` is for the camera of the whole room, `near` for his close-up (face.js); `at` is the top left
 // corner, counted from the pixel of the bridge of his nose. They are drawn for his head as it is
-// turned in the pose of that name: a new head or another turn needs new ones.
+// turned in the pose of that name: a new head or another turn needs new ones
+// (made by bake_faces.py of the short films' project, room-shorts, from its own drawn face).
 export const FACES = {
   asleep: {
     far: { at: [-7, -6], px: [
